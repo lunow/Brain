@@ -2,6 +2,7 @@ import { useEffect, useMemo } from "react";
 import { homeDir } from "@tauri-apps/api/path";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { addRootFolder, getWorkspaceRoots, pickFolder, removeRootFolder } from "@/lib/tauri-commands";
+import { isMac, appVersionLabel } from "@/lib/platform";
 import { WorkspaceRootItem } from "./WorkspaceRootItem";
 import styles from "./TreeSidebar.module.css";
 
@@ -80,6 +81,8 @@ export function TreeSidebar() {
           ))}
         </div>
       </div>
+
+      {!isMac && <div className={styles.version}>{appVersionLabel}</div>}
     </div>
   );
 }

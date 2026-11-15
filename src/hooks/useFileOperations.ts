@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { createFile, createFolder, deleteEntry, duplicateEntry, moveEntry, renameEntry } from "@/lib/tauri-commands";
+import { useUiStore } from "@/stores/ui";
 import { useWorkspaceStore } from "@/stores/workspace";
 
 function parentDirOf(path: string): string {
@@ -22,7 +23,17 @@ export function useFileOperations() {
   // The store actions below are stable references and are safe to subscribe.
   const selectFolder = useWorkspaceStore((s) => s.selectFolder);
   const selectFile = useWorkspaceStore((s) => s.selectFile);
+  const startRename = useWorkspaceStore((s) => s.startRename);
   const stopRename = useWorkspaceStore((s) => s.stopRename);
+
+  /** A new file opens straight into an inline rename, since naming it is
+   *  almost always the first thing wanted. The input lives in the file
+   *  list's row, so only start one when that column is on screen —
+   *  otherwise it would pop up unasked the next time the column is shown. */
+  function selectAndRenameNew(path: string) {
+    selectFile(path);
+    if (useUiStore.getState().fileListVisible) startRename(path);
+  }
 
   function invalidateDir(dir: string) {
     queryClient.invalidateQueries({ queryKey: ["dirChildren", dir] });
@@ -33,7 +44,7 @@ export function useFileOperations() {
     mutationFn: (parentDir: string) => createFile(parentDir, "Untitled"),
     onSuccess: (entry, parentDir) => {
       invalidateDir(parentDir);
-      selectFile(entry.path);
+      selectAndRenameNew(entry.path);
     },
   });
 
@@ -41,7 +52,7 @@ export function useFileOperations() {
     mutationFn: (parentDir: string) => createFile(parentDir, "Untitled.csv"),
     onSuccess: (entry, parentDir) => {
       invalidateDir(parentDir);
-      selectFile(entry.path);
+      selectAndRenameNew(entry.path);
     },
   });
 

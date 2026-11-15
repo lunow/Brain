@@ -7,7 +7,7 @@ import { useFileOperations } from "./useFileOperations";
 /**
  * Cmd+K (jump-to-anything command palette), Cmd+N/Shift+N (new file/folder),
  * Cmd+W (close file), Shift+Cmd+R (rename selected file, else folder), Cmd+1/2/3/4 (writing mode:
- * Ideate/Explore/Write/Review), Cmd+Shift+1/2/3 (width presets), Cmd+D/Shift+Cmd+D (toggle Workspaces/
+ * Ideate/Explore/Write/Review), Cmd+Shift+1/2/3/4 (width presets: Narrow/Width/Full/Page), Cmd+D/Shift+Cmd+D (toggle Workspaces/
  * Content columns), Cmd+J (toggle right sidebar, in the modes that have one), Shift+Cmd+F (toggle fullscreen),
  * Shift+Cmd+B (toggle custom background/contrast colors), Cmd+Comma (Settings),
  * Escape (exit fullscreen), Cmd+Plus/Minus/0 (app font scale — deliberately NOT
@@ -100,15 +100,12 @@ export function useGlobalShortcuts() {
       } else if (key === "f" && e.shiftKey) {
         e.preventDefault();
         toggleFullscreen();
-      } else if (e.key === "1" && e.shiftKey) {
+      } else if (e.shiftKey && /^Digit[1-4]$/.test(e.code)) {
+        // e.code, not e.key: with Shift held e.key is the shifted character
+        // ("!", "\"", "§"… depending on the keyboard layout), never the digit.
         e.preventDefault();
-        setWidthPreset("narrow");
-      } else if (e.key === "2" && e.shiftKey) {
-        e.preventDefault();
-        setWidthPreset("normal");
-      } else if (e.key === "3" && e.shiftKey) {
-        e.preventDefault();
-        setWidthPreset("full");
+        const presets = ["narrow", "normal", "full", "a4"] as const;
+        setWidthPreset(presets[Number(e.code.slice(5)) - 1]);
       } else if (e.key === "1") {
         e.preventDefault();
         setWritingMode("ideate");

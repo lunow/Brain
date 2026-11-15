@@ -34,7 +34,20 @@
   letter-spacing: var(--tracking-label);
 }
 
+/* The selected workspace's name, in place of the generic column label. */
+.headline {
+  margin: 0;
+  min-width: 0;
+  font-size: var(--type-ui-label);
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .headerActions {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   gap: 2px;

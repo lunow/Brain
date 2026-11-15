@@ -1,3 +1,5 @@
+import { useQuery } from "@tanstack/react-query";
+import { getWorkspaceRoots } from "@/lib/tauri-commands";
 import { useWorkspaceStore } from "@/stores/workspace";
 import { useFileOperations } from "@/hooks/useFileOperations";
 import { NewFileIcon, NewFolderIcon } from "@/components/common/icons";
@@ -16,11 +18,24 @@ import styles from "./FileList.module.css";
 export function FileList() {
   const selectedFolderPath = useWorkspaceStore((s) => s.selectedFolderPath);
   const { createFileMutation, createFolderMutation } = useFileOperations();
+  // Same query (and cache entry) the Workspaces column uses, so a rename
+  // there retitles this header too.
+  const { data: roots } = useQuery({ queryKey: ["workspaceRoots"], queryFn: getWorkspaceRoots });
+  const workspaceName = selectedFolderPath
+    ? (roots?.find((r) => r.path === selectedFolderPath)?.displayName ??
+      selectedFolderPath.slice(selectedFolderPath.lastIndexOf("/") + 1))
+    : null;
 
   return (
     <div className={styles.panel}>
       <div className={styles.header}>
-        <span className={styles.title}>Content</span>
+        {workspaceName ? (
+          <h2 className={styles.headline} title={workspaceName}>
+            {workspaceName}
+          </h2>
+        ) : (
+          <span className={styles.title}>Content</span>
+        )}
         {selectedFolderPath && (
           <div className={styles.headerActions}>
             <button

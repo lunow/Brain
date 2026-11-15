@@ -9,8 +9,8 @@ const OPTIONS: { key: WidthPreset; label: string; hint?: string; Icon: typeof Wi
   { key: "narrow", label: "Narrow", hint: "⇧⌘1", Icon: WidthNarrowIcon },
   { key: "normal", label: "Width", hint: "⇧⌘2", Icon: WidthNormalIcon },
   { key: "full", label: "Full", hint: "⇧⌘3", Icon: WidthFullIcon },
-  // No ⇧⌘4: macOS takes it for its screenshot tool before the app sees it.
-  { key: "a4", label: "A4", Icon: WidthA4Icon },
+  // ⇧⌘4 only reaches the app when macOS's own screenshot shortcut is off.
+  { key: "a4", label: "Page", hint: "⇧⌘4", Icon: WidthA4Icon },
 ];
 
 interface ToolbarProps {

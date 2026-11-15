@@ -94,3 +94,13 @@
   background: var(--bg-active);
   color: var(--text-primary);
 }
+
+/* Version label pinned to the column's bottom-left (non-macOS only — on macOS
+   it lives in the overlay titlebar strip instead). */
+.version {
+  flex-shrink: 0;
+  padding: var(--space-2) var(--panel-pad-x);
+  font-size: 11px;
+  color: var(--text-tertiary);
+  user-select: none;
+}

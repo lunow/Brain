@@ -7,6 +7,7 @@ import {
   FILE_LIST_WIDTH_MIN,
   FILE_LIST_WIDTH_MAX,
 } from "@/stores/ui";
+import { isMac, appVersionLabel } from "@/lib/platform";
 import styles from "./ThreeColumnLayout.module.css";
 
 interface ThreeColumnLayoutProps {
@@ -26,13 +27,12 @@ export function ThreeColumnLayout({ tree, fileList, main }: ThreeColumnLayoutPro
 
   return (
     <div className={styles.layout}>
-      {!fullscreenActive && (
+      {/* Only macOS needs the strip (Overlay title bar); elsewhere the native
+          decorations already provide one and the version sits in the
+          Workspaces column footer instead. */}
+      {isMac && !fullscreenActive && (
         <div className={styles.titlebarSpacer} data-tauri-drag-region>
-          {/* Releases are "Version N" (see CHANGELOG.md); the trailing .0.0 is
-              only there for tooling, so the badge drops it. */}
-          <span className={styles.version}>
-            Version {__APP_VERSION__.split(".")[0]}
-          </span>
+          <span className={styles.version}>{appVersionLabel}</span>
         </div>
       )}
       <div className={styles.row}>
