@@ -1,8 +1,8 @@
 import { ViewPlugin, type EditorView, type ViewUpdate } from "@codemirror/view";
 
 /**
- * Where the open file was scrolled to, so a restart opens it at the same
- * place (the file itself is remembered by the workspace store).
+ * Where each file was last scrolled to, so reopening one — after a restart,
+ * from the file list, or by going back — lands at the same place.
  *
  * Stored as a point in the text — the first character visible at the top of
  * the scroll area and how far below that edge its row sat — rather than as a
@@ -11,7 +11,11 @@ import { ViewPlugin, type EditorView, type ViewUpdate } from "@codemirror/view";
  * push everything below the first page down.
  */
 
-const STORAGE_KEY = "write:lastScroll";
+const STORAGE_KEY = "write:scrollPositions";
+/** The single-file format this replaced: read once, folded into the map. */
+const LEGACY_STORAGE_KEY = "write:lastScroll";
+/** Files remembered, most recently scrolled first; older ones open at the top. */
+const MAX_ENTRIES = 300;
 
 export interface ScrollAnchor {
   path: string;
@@ -21,26 +25,92 @@ export interface ScrollAnchor {
   offset: number;
 }
 
-export function loadScrollAnchor(): ScrollAnchor | null {
+type StoredAnchor = Pick<ScrollAnchor, "pos" | "offset">;
+
+function isStoredAnchor(value: unknown): value is StoredAnchor {
+  const v = value as Partial<StoredAnchor> | null;
+  return !!v && typeof v.pos === "number" && typeof v.offset === "number";
+}
+
+/** Insertion order is recency order: a save deletes and re-adds its key. */
+let cache: Map<string, StoredAnchor> | null = null;
+
+function anchors(): Map<string, StoredAnchor> {
+  if (cache) return cache;
+  cache = new Map();
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<ScrollAnchor>;
-    if (typeof parsed.path !== "string" || typeof parsed.pos !== "number" || typeof parsed.offset !== "number") {
-      return null;
+    if (raw) {
+      const parsed = JSON.parse(raw) as Record<string, unknown>;
+      for (const [path, value] of Object.entries(parsed)) {
+        if (isStoredAnchor(value)) cache.set(path, { pos: value.pos, offset: value.offset });
+      }
+    } else {
+      const legacy = JSON.parse(localStorage.getItem(LEGACY_STORAGE_KEY) ?? "null") as Partial<ScrollAnchor> | null;
+      const legacyPath = legacy?.path;
+      if (typeof legacyPath === "string" && isStoredAnchor(legacy)) {
+        cache.set(legacyPath, { pos: legacy.pos, offset: legacy.offset });
+      }
     }
-    return { path: parsed.path, pos: parsed.pos, offset: parsed.offset };
   } catch {
-    return null;
+    // Unreadable — start with nothing remembered.
+  }
+  return cache;
+}
+
+function persist() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(Object.fromEntries(anchors())));
+    localStorage.removeItem(LEGACY_STORAGE_KEY);
+  } catch {
+    // Storage unavailable — files just open at the top next time.
   }
 }
 
+export function loadScrollAnchor(path: string): ScrollAnchor | null {
+  const stored = anchors().get(path);
+  return stored ? { path, ...stored } : null;
+}
+
 export function saveScrollAnchor(anchor: ScrollAnchor) {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(anchor));
-  } catch {
-    // Storage unavailable — the file just opens at the top next time.
+  const map = anchors();
+  map.delete(anchor.path);
+  map.set(anchor.path, { pos: anchor.pos, offset: anchor.offset });
+  for (const key of map.keys()) {
+    if (map.size <= MAX_ENTRIES) break;
+    map.delete(key);
   }
+  persist();
+}
+
+function isAtOrUnder(path: string, base: string): boolean {
+  return path === base || path.startsWith(base + "/");
+}
+
+/** A file or folder was renamed or moved: its positions follow it. */
+export function repointScrollAnchors(oldPath: string, newPath: string) {
+  const map = anchors();
+  let changed = false;
+  for (const [path, value] of [...map]) {
+    if (!isAtOrUnder(path, oldPath)) continue;
+    map.delete(path);
+    map.set(newPath + path.slice(oldPath.length), value);
+    changed = true;
+  }
+  if (changed) persist();
+}
+
+/** A file or folder was deleted: forget what it (or anything in it) was at. */
+export function forgetScrollAnchors(deletedPath: string) {
+  const map = anchors();
+  let changed = false;
+  for (const path of [...map.keys()]) {
+    if (isAtOrUnder(path, deletedPath)) {
+      map.delete(path);
+      changed = true;
+    }
+  }
+  if (changed) persist();
 }
 
 /** The anchor for what `area` shows of `view` right now. */

@@ -65,7 +65,8 @@ export function useFileOperations() {
     mutationFn: ({ path, newName }: { path: string; newName: string }) => renameEntry(path, newName),
     onSuccess: (newPath, { path }) => {
       invalidateDir(parentDirOf(path));
-      const { selectedFilePath, selectedFolderPath } = useWorkspaceStore.getState();
+      const { selectedFilePath, selectedFolderPath, repointPath } = useWorkspaceStore.getState();
+      repointPath(path, newPath);
       if (selectedFilePath === path) selectFile(newPath);
       if (selectedFolderPath === path) selectFolder(newPath);
       stopRename();
@@ -76,7 +77,8 @@ export function useFileOperations() {
     mutationFn: (path: string) => deleteEntry(path),
     onSuccess: (_result, path) => {
       invalidateDir(parentDirOf(path));
-      const { selectedFilePath, selectedFolderPath } = useWorkspaceStore.getState();
+      const { selectedFilePath, selectedFolderPath, forgetPath } = useWorkspaceStore.getState();
+      forgetPath(path);
       if (selectedFilePath === path) selectFile(null);
       if (selectedFolderPath === path) selectFolder(null);
     },
@@ -87,7 +89,9 @@ export function useFileOperations() {
     onSuccess: (newPath, { srcPath, destDir }) => {
       invalidateDir(parentDirOf(srcPath));
       invalidateDir(destDir);
-      if (useWorkspaceStore.getState().selectedFilePath === srcPath) selectFile(newPath);
+      const { selectedFilePath, repointPath } = useWorkspaceStore.getState();
+      repointPath(srcPath, newPath);
+      if (selectedFilePath === srcPath) selectFile(newPath);
     },
   });
 

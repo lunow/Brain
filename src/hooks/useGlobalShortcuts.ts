@@ -3,6 +3,7 @@ import { useWorkspaceStore } from "@/stores/workspace";
 import { useUiStore, hasRightSidebar } from "@/stores/ui";
 import { useAppearanceStore } from "@/stores/appearance";
 import { useFileOperations } from "./useFileOperations";
+import { isMac } from "@/lib/platform";
 
 /**
  * Cmd+K (jump-to-anything command palette), Cmd+N/Shift+N (new file/folder),
@@ -12,7 +13,9 @@ import { useFileOperations } from "./useFileOperations";
  * Shift+Cmd+B (toggle custom background/contrast colors), Cmd+Comma (Settings),
  * Escape (exit fullscreen), Cmd+Plus/Minus/0 (app font scale — deliberately NOT
  * the WKWebView's own pinch/Cmd-zoom, which would zoom UI chrome and prose
- * together at a fixed native step; this scales the app's own rem tokens).
+ * together at a fixed native step; this scales the app's own rem tokens),
+ * Ctrl+Left/Right (back/forward through the files opened; also Cmd+[ / Cmd+]
+ * on macOS, where Ctrl+arrows switch Spaces and never reach the app).
  */
 export function useGlobalShortcuts() {
   const selectedFolderPath = useWorkspaceStore((s) => s.selectedFolderPath);
@@ -39,6 +42,34 @@ export function useGlobalShortcuts() {
   const openSettings = useUiStore((s) => s.openSettings);
   const toggleCustomColors = useAppearanceStore((s) => s.toggleCustomColors);
   const { createFileMutation, createFolderMutation } = useFileOperations();
+
+  // Back/forward. Listens in the capture phase: the editor binds
+  // Ctrl+Left/Right to jumping a word, and would otherwise see the key first
+  // and move the caret on the way out of the file. Text fields (rename,
+  // palette search, table cells) keep the word jump.
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.altKey || e.shiftKey) return;
+      let direction: -1 | 1 | null = null;
+      if (e.ctrlKey && !e.metaKey && e.key === "ArrowLeft") direction = -1;
+      else if (e.ctrlKey && !e.metaKey && e.key === "ArrowRight") direction = 1;
+      else if (isMac && e.metaKey && !e.ctrlKey && e.code === "BracketLeft") direction = -1;
+      else if (isMac && e.metaKey && !e.ctrlKey && e.code === "BracketRight") direction = 1;
+      if (direction === null) return;
+      const target = e.target as HTMLElement | null;
+      if (target?.closest("input, textarea, select")) return;
+      // The editor itself is contentEditable; a table cell being edited inside
+      // it is too, and keeps its word jump.
+      if (target?.isContentEditable && !target.classList.contains("cm-content")) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const { goBack, goForward } = useWorkspaceStore.getState();
+      if (direction === -1) goBack();
+      else goForward();
+    }
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, []);
 
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {

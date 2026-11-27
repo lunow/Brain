@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { listen } from "@tauri-apps/api/event";
 import { isCsvPath, readFile, writeFile } from "@/lib/tauri-commands";
@@ -16,7 +16,7 @@ import { GraphView } from "@/components/graph/GraphView";
 import { ColumnResizer } from "@/components/layout/ColumnResizer";
 import { PanelVisibilityToggles } from "@/components/layout/PanelVisibilityToggles";
 import { useTypewriterOverscroll } from "./useTypewriterOverscroll";
-import { captureScrollAnchor, loadScrollAnchor, saveScrollAnchor } from "./scrollMemory";
+import { captureScrollAnchor, loadScrollAnchor, saveScrollAnchor, type ScrollAnchor } from "./scrollMemory";
 import { MarkdownEditor } from "./MarkdownEditor";
 import { CsvFileEditor } from "@/components/csv/CsvFileEditor";
 import { WidthToolbar } from "./WidthToolbar";
@@ -27,9 +27,6 @@ import type { FsChangedPayload } from "@/hooks/useFsWatcher";
 const AUTOSAVE_DELAY_MS = 1500;
 const SCROLL_SAVE_DELAY_MS = 250;
 
-/** Where the file the app last closed on was scrolled to. Used once, for the
- *  first editor that opens after launch; every later file opens at the top. */
-let startupScroll = loadScrollAnchor();
 /** Routes the open file to its editor: CSVs to the table view, everything
  *  else to the markdown editor. Explore mode stays with the markdown side,
  *  which owns the graph pane and works without any file open. */
@@ -124,28 +121,48 @@ function MarkdownFileEditor() {
   }, [activeEditorView]);
   useTypewriterOverscroll(scrollAreaRef, fullscreenActive ? activeEditorView : null);
 
-  // The launch-time scroll position belongs to the first editor only.
-  useEffect(() => {
-    if (activeEditorView) startupScroll = null;
-  }, [activeEditorView]);
-  const initialScroll = startupScroll?.path === selectedFilePath ? startupScroll : null;
+  // Where this file was left, read once per file: the editor only looks at
+  // it when it mounts, and it's keyed by path, so it mounts once per file.
+  const initialScroll = useMemo(
+    () => (selectedFilePath ? loadScrollAnchor(selectedFilePath) : null),
+    [selectedFilePath],
+  );
 
-  // Remember where this file is scrolled to, for the next launch: once
-  // scrolling pauses, once the text's layout stops changing (lines drawn
-  // for the first time get their real heights and the A4 page breaks move
-  // after the last scroll event), and once more as the window goes away.
+  // Remember where this file is scrolled to, for the next time it's opened:
+  // once scrolling pauses, once the text's layout stops changing (lines
+  // drawn for the first time get their real heights and the A4 page breaks
+  // move after the last scroll event), as the window goes away, and when
+  // another file is opened before the pause is up.
   useEffect(() => {
     const view = activeEditorView;
     const area = scrollAreaRef.current;
     const path = selectedFilePath;
     if (!view || !area || !path) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let frame = 0;
+    // The position as of the last frame anything moved, kept so it can
+    // still be saved once the editor is gone: by the time this effect is
+    // cleaned up on a file switch, the old editor's DOM has been removed
+    // and there is nothing left to measure.
+    let latest: ScrollAnchor | null = null;
+    const capture = () => {
+      // Hidden while restoreScroll walks down to the saved place: the
+      // positions it passes through on the way aren't where the user is.
+      if (!view.dom.isConnected || view.dom.style.visibility === "hidden") return;
+      latest = captureScrollAnchor(view, area, path) ?? latest;
+    };
     const save = () => {
-      if (!view.dom.isConnected) return;
-      const anchor = captureScrollAnchor(view, area, path);
-      if (anchor) saveScrollAnchor(anchor);
+      capture();
+      if (latest) saveScrollAnchor(latest);
+      latest = null;
     };
     const onScroll = () => {
+      if (!frame) {
+        frame = requestAnimationFrame(() => {
+          frame = 0;
+          capture();
+        });
+      }
       clearTimeout(timer);
       timer = setTimeout(save, SCROLL_SAVE_DELAY_MS);
     };
@@ -156,6 +173,8 @@ function MarkdownFileEditor() {
     window.addEventListener("beforeunload", save);
     return () => {
       clearTimeout(timer);
+      cancelAnimationFrame(frame);
+      if (latest) saveScrollAnchor(latest);
       area.removeEventListener("scroll", onScroll);
       resizeObserver.disconnect();
       window.removeEventListener("pagehide", save);
