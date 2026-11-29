@@ -12,6 +12,7 @@ import { CsvModel, parseClipboardBlock, type SortDirection } from "@/lib/csv";
 import { ContextMenu, type ContextMenuEntry } from "@/components/common/ContextMenu";
 import { useCsvPrefs } from "./csvPrefs";
 import { RowSheet } from "./RowSheet";
+import { loadScrollPosition, saveScrollPosition } from "@/lib/scrollPositions";
 import {
   CELL_PAD_BOTTOM,
   CELL_PAD_TOP,
@@ -27,6 +28,8 @@ import styles from "./CsvTable.module.css";
    rowLayout.ts for how variable heights stay fast. */
 const HEADER_HEIGHT = 34;
 const OVERSCAN_ROWS = 8;
+/** How long scrolling has to pause before the position is saved. */
+const SCROLL_SAVE_DELAY_MS = 250;
 const OVERSCAN_PX = 200;
 const MIN_COL_WIDTH = 56;
 const MAX_AUTO_COL_WIDTH = 320;
@@ -44,6 +47,8 @@ interface EditState extends Cursor {
 }
 
 interface CsvTableProps {
+  /** The file shown, for remembering where it was scrolled to. */
+  path: string;
   model: CsvModel;
   /** Changes whenever the model has been mutated, to re-render. */
   version: number;
@@ -121,7 +126,7 @@ function findIndex(offsets: number[], x: number): number {
   return lo;
 }
 
-export function CsvTable({ model, version, onChange }: CsvTableProps) {
+export function CsvTable({ path, model, version, onChange }: CsvTableProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const sinkRef = useRef<HTMLTextAreaElement>(null);
   const [viewport, setViewport] = useState({ top: 0, left: 0, width: 0, height: 0 });
@@ -239,6 +244,56 @@ export function CsvTable({ model, version, onChange }: CsvTableProps) {
   // layout. The row at the top of the viewport is pinned while heights
   // above it change, so the content doesn't jump under the reader.
   const anchor = useRef<{ row: number; offset: number } | null>(null);
+
+  // Where this file was left (lib/scrollPositions.ts): the row at the top
+  // of the view and how far into it, plus the horizontal scroll. Stored as a
+  // row rather than a scrollTop because wrapped rows' heights are only
+  // estimates until drawn. Restored once, before the first measuring pass
+  // below, which then keeps that row pinned while real heights arrive.
+  const layoutRef = useRef(layout);
+  layoutRef.current = layout;
+  const restoredScroll = useRef(false);
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (!el || restoredScroll.current) return;
+    restoredScroll.current = true;
+    const saved = loadScrollPosition(path);
+    if (!saved || typeof saved.row !== "number" || rowCount === 0) return;
+    const row = Math.max(0, Math.min(saved.row, rowCount - 1));
+    const offset = saved.offset ?? 0;
+    el.scrollTop = layout.top(row) + offset;
+    el.scrollLeft = saved.left ?? 0;
+    if (wrap) anchor.current = { row, offset };
+  });
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    // Kept up to date on every scroll so it can still be saved on unmount.
+    let latest: { row: number; offset: number; left: number } | null = null;
+    const flush = () => {
+      clearTimeout(timer);
+      if (latest) saveScrollPosition(path, latest);
+      latest = null;
+    };
+    const onScroll = () => {
+      const l = layoutRef.current;
+      const row = l.rowAt(el.scrollTop);
+      latest = { row, offset: el.scrollTop - l.top(row), left: el.scrollLeft };
+      clearTimeout(timer);
+      timer = setTimeout(flush, SCROLL_SAVE_DELAY_MS);
+    };
+    el.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("pagehide", flush);
+    window.addEventListener("beforeunload", flush);
+    return () => {
+      flush();
+      el.removeEventListener("scroll", onScroll);
+      window.removeEventListener("pagehide", flush);
+      window.removeEventListener("beforeunload", flush);
+    };
+  }, [path]);
   useLayoutEffect(() => {
     const el = scrollRef.current;
     if (!el || !wrap) return;
@@ -649,6 +704,10 @@ export function CsvTable({ model, version, onChange }: CsvTableProps) {
         ref={sinkRef}
         className={styles.sink}
         aria-label="Table"
+        // Not a text field as far as app shortcuts go (useGlobalShortcuts):
+        // it only catches the table's keys, so Ctrl+Alt+Left/Right still go
+        // back and forward through files.
+        data-keyboard-sink=""
         // Not readOnly: WebKit disables the native Paste command on read-only
         // fields. Typing is intercepted in onKeyDown; anything else that slips
         // through (dictation, an IME) is undone here.

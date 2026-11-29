@@ -102,7 +102,7 @@ export function MarkdownEditor({
         }),
         typewriterScroll(() => scrollParentRef?.current ?? null),
         pagination(paged),
-        initialScroll ? restoreScroll(initialScroll, () => scrollParentRef?.current ?? null) : [],
+        initialScroll ? restoreScroll(initialScroll, () => scrollParentRef?.current ?? null, paged) : [],
       ],
     });
 

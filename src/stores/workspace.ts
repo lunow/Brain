@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { EMPTY_HISTORY, pruneHistory, pushHistory, repointHistory, stepHistory, type FileHistory } from "@/lib/fileHistory";
-import { forgetScrollAnchors, repointScrollAnchors } from "@/components/editor/scrollMemory";
+import { forgetScrollPositions, repointScrollPositions } from "@/lib/scrollPositions";
 
 /* The folder and file open when the app last closed, so a restart lands on
    the same page. localStorage like the panel layout: per machine. */
@@ -131,11 +131,11 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
     goBack: () => step(-1),
     goForward: () => step(1),
     repointPath: (oldPath, newPath) => {
-      repointScrollAnchors(oldPath, newPath);
+      repointScrollPositions(oldPath, newPath);
       set((state) => ({ fileHistory: repointHistory(state.fileHistory, oldPath, newPath) }));
     },
     forgetPath: (path) => {
-      forgetScrollAnchors(path);
+      forgetScrollPositions(path);
       set((state) => ({ fileHistory: pruneHistory(state.fileHistory, path) }));
     },
   };

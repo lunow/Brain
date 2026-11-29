@@ -1,8 +1,11 @@
 import { ViewPlugin, type EditorView, type ViewUpdate } from "@codemirror/view";
+import { forceParsing, syntaxTreeAvailable } from "@codemirror/language";
+
+import { loadScrollPosition, saveScrollPosition } from "@/lib/scrollPositions";
 
 /**
- * Where each file was last scrolled to, so reopening one — after a restart,
- * from the file list, or by going back — lands at the same place.
+ * Where a markdown file was scrolled to (per-file storage, shared with the
+ * CSV table, lives in lib/scrollPositions.ts).
  *
  * Stored as a point in the text — the first character visible at the top of
  * the scroll area and how far below that edge its row sat — rather than as a
@@ -10,13 +13,6 @@ import { ViewPlugin, type EditorView, type ViewUpdate } from "@codemirror/view";
  * and layout; the A4 page breaks, for one, arrive a frame after the text and
  * push everything below the first page down.
  */
-
-const STORAGE_KEY = "write:scrollPositions";
-/** The single-file format this replaced: read once, folded into the map. */
-const LEGACY_STORAGE_KEY = "write:lastScroll";
-/** Files remembered, most recently scrolled first; older ones open at the top. */
-const MAX_ENTRIES = 300;
-
 export interface ScrollAnchor {
   path: string;
   /** Document position of the first visible row. */
@@ -25,92 +21,14 @@ export interface ScrollAnchor {
   offset: number;
 }
 
-type StoredAnchor = Pick<ScrollAnchor, "pos" | "offset">;
-
-function isStoredAnchor(value: unknown): value is StoredAnchor {
-  const v = value as Partial<StoredAnchor> | null;
-  return !!v && typeof v.pos === "number" && typeof v.offset === "number";
-}
-
-/** Insertion order is recency order: a save deletes and re-adds its key. */
-let cache: Map<string, StoredAnchor> | null = null;
-
-function anchors(): Map<string, StoredAnchor> {
-  if (cache) return cache;
-  cache = new Map();
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw) as Record<string, unknown>;
-      for (const [path, value] of Object.entries(parsed)) {
-        if (isStoredAnchor(value)) cache.set(path, { pos: value.pos, offset: value.offset });
-      }
-    } else {
-      const legacy = JSON.parse(localStorage.getItem(LEGACY_STORAGE_KEY) ?? "null") as Partial<ScrollAnchor> | null;
-      const legacyPath = legacy?.path;
-      if (typeof legacyPath === "string" && isStoredAnchor(legacy)) {
-        cache.set(legacyPath, { pos: legacy.pos, offset: legacy.offset });
-      }
-    }
-  } catch {
-    // Unreadable — start with nothing remembered.
-  }
-  return cache;
-}
-
-function persist() {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(Object.fromEntries(anchors())));
-    localStorage.removeItem(LEGACY_STORAGE_KEY);
-  } catch {
-    // Storage unavailable — files just open at the top next time.
-  }
-}
-
 export function loadScrollAnchor(path: string): ScrollAnchor | null {
-  const stored = anchors().get(path);
-  return stored ? { path, ...stored } : null;
+  const stored = loadScrollPosition(path);
+  if (!stored || typeof stored.pos !== "number" || typeof stored.offset !== "number") return null;
+  return { path, pos: stored.pos, offset: stored.offset };
 }
 
 export function saveScrollAnchor(anchor: ScrollAnchor) {
-  const map = anchors();
-  map.delete(anchor.path);
-  map.set(anchor.path, { pos: anchor.pos, offset: anchor.offset });
-  for (const key of map.keys()) {
-    if (map.size <= MAX_ENTRIES) break;
-    map.delete(key);
-  }
-  persist();
-}
-
-function isAtOrUnder(path: string, base: string): boolean {
-  return path === base || path.startsWith(base + "/");
-}
-
-/** A file or folder was renamed or moved: its positions follow it. */
-export function repointScrollAnchors(oldPath: string, newPath: string) {
-  const map = anchors();
-  let changed = false;
-  for (const [path, value] of [...map]) {
-    if (!isAtOrUnder(path, oldPath)) continue;
-    map.delete(path);
-    map.set(newPath + path.slice(oldPath.length), value);
-    changed = true;
-  }
-  if (changed) persist();
-}
-
-/** A file or folder was deleted: forget what it (or anything in it) was at. */
-export function forgetScrollAnchors(deletedPath: string) {
-  const map = anchors();
-  let changed = false;
-  for (const path of [...map.keys()]) {
-    if (isAtOrUnder(path, deletedPath)) {
-      map.delete(path);
-      changed = true;
-    }
-  }
-  if (changed) persist();
+  saveScrollPosition(anchor.path, { pos: anchor.pos, offset: anchor.offset });
 }
 
 /** The anchor for what `area` shows of `view` right now. */
@@ -129,6 +47,11 @@ export function captureScrollAnchor(view: EditorView, area: HTMLElement, path: s
 /** How long after arriving the restore keeps correcting for layout that
  *  settles late (heights CodeMirror only measures once drawn, A4 breaks). */
 const SETTLE_MS = 1500;
+/** How far past the anchor the markdown has to be parsed before the text is
+ *  shown: comfortably more than a screenful of characters. */
+const PARSE_AHEAD = 10_000;
+/** Parsing budget per frame while hidden, so a huge file can't stall one. */
+const PARSE_SLICE_MS = 50;
 /** The longest the text stays hidden if the walk down never finishes. */
 const WALK_LIMIT_MS = 3000;
 
@@ -137,15 +60,27 @@ const WALK_LIMIT_MS = 3000;
  * it there while the layout settles — for SETTLE_MS after arriving, or until
  * the user scrolls, clicks or types.
  *
- * Gets there by walking down from the top a screen at a time with the text
- * hidden, rather than jumping. CodeMirror only measures lines it has drawn
+ * In the A4 page view, gets there by walking down from the top a screen at
+ * a time with the text hidden, rather than jumping. CodeMirror only measures lines it has drawn
  * and estimates the rest, and the A4 page breaks are laid out from those
  * heights: jump straight to page 12 and pages 1–11 are guesses, so the
  * breaks land somewhere else than they did when the position was saved, and
  * move again as you scroll up. Walking draws (and so measures) every line
- * above the anchor on the way, which takes a frame per screen.
+ * above the anchor on the way, which takes a frame per screen — seconds,
+ * far down a long file in a narrow column. Without page breaks there's
+ * nothing to misplace: CodeMirror keeps what's on screen still while it
+ * corrects the guessed heights above, so the other layouts jump straight
+ * there.
+ *
+ * Anything that deliberately scrolls the editor itself (Enter putting the
+ * caret at the end, say) ends the restore on the spot.
  */
-export function restoreScroll(anchor: Pick<ScrollAnchor, "pos" | "offset">, getScrollParent: () => HTMLElement | null) {
+export function restoreScroll(
+  anchor: Pick<ScrollAnchor, "pos" | "offset">,
+  getScrollParent: () => HTMLElement | null,
+  /** The A4 page view is on: walk down rather than jump (see above). */
+  paged: boolean,
+) {
   return ViewPlugin.fromClass(
     class {
       private done = false;
@@ -184,6 +119,10 @@ export function restoreScroll(anchor: Pick<ScrollAnchor, "pos" | "offset">, getS
 
       update(update: ViewUpdate) {
         if (this.done) return;
+        if (update.transactions.some((tr) => tr.scrollIntoView)) {
+          this.stop();
+          return;
+        }
         if (update.heightChanged || update.geometryChanged || update.viewportChanged || update.docChanged) {
           this.scheduleNextFrame();
         }
@@ -199,8 +138,25 @@ export function restoreScroll(anchor: Pick<ScrollAnchor, "pos" | "offset">, getS
         if (this.frame) return;
         this.frame = requestAnimationFrame(() => {
           this.frame = 0;
+          // Outside CodeMirror's update cycle, so it may dispatch.
+          if (!this.revealed && !this.parsed()) forceParsing(this.view, this.parseTarget(), PARSE_SLICE_MS);
           this.schedule();
         });
+      }
+
+      /** CodeMirror parses a long document lazily, at idle time, from the
+       *  top. Far down, the text is first drawn unparsed — so live preview
+       *  hasn't hidden its link targets and formatting marks, and every
+       *  paragraph wraps a line or so longer — and shrinks a moment later
+       *  when the parser catches up, jumping the text that was just put in
+       *  place. So the text stays hidden until the parse covers what's
+       *  about to be shown. */
+      private parseTarget() {
+        return Math.min(this.view.state.doc.length, anchor.pos + PARSE_AHEAD);
+      }
+
+      private parsed() {
+        return syntaxTreeAvailable(this.view.state, this.parseTarget());
       }
 
       private schedule() {
@@ -220,7 +176,7 @@ export function restoreScroll(anchor: Pick<ScrollAnchor, "pos" | "offset">, getS
             const parent = this.parent;
             if (!result || !parent || this.done) return;
             const { delta } = result;
-            if (!this.revealed && delta > parent.clientHeight) {
+            if (!this.revealed && paged && delta > parent.clientHeight) {
               // One screen further down. CodeMirror draws what's newly in
               // view on its next measure; carry on from there, whether or
               // not that changes its viewport enough to send an update.
@@ -231,7 +187,7 @@ export function restoreScroll(anchor: Pick<ScrollAnchor, "pos" | "offset">, getS
               return;
             }
             if (Math.abs(delta) >= 1) parent.scrollTop += delta;
-            if (result.drawn) this.reveal();
+            if (result.drawn && this.parsed()) this.reveal();
             else this.scheduleNextFrame();
           },
         });

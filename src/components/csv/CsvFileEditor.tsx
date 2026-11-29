@@ -199,7 +199,7 @@ export function CsvFileEditor({ path }: { path: string }) {
             </div>
           )}
           {model ? (
-            <CsvTable model={model} version={version} onChange={handleChange} />
+            <CsvTable path={path} model={model} version={version} onChange={handleChange} />
           ) : (
             <div className={editorStyles.loading}>Loading…</div>
           )}
