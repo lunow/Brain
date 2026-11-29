@@ -100,19 +100,22 @@ interface BlankLineRun {
 }
 
 /**
- * Paragraph spacing: the blank lines BETWEEN blocks are never shown as
- * lines. Each one collapses to nothing, and the first of a run becomes a
- * gap of paragraph-sized space instead (caret handling for these lines
- * lives in paragraphs.ts). A run of paragraphs reads as one
- * block of thought and gets the tighter gap; the last paragraph before
- * something else (a heading, a list, the end of the document) gets more
- * room to close the group off.
+ * Paragraph spacing: the one blank line that separates two blocks is never
+ * shown as a line. It collapses to nothing and becomes a gap of
+ * paragraph-sized space instead (caret handling for it lives in
+ * paragraphs.ts). A run of paragraphs reads as one block of thought and gets
+ * the tighter gap; the last paragraph before something else (a heading, a
+ * list, the end of the document) gets more room to close the group off.
  *
- * The one exception is an empty line the caret is sitting on — a paragraph
- * that was just started with Enter — which stays a full line so there is
- * somewhere to see the caret. Only blank lines that actually separate
- * top-level blocks are touched; a blank line inside fenced code,
- * frontmatter, a table or a quote is real content and left alone.
+ * Every further blank line is an empty line the writer put there on purpose
+ * — Enter on an empty line adds one — and is shown as a real, full-height
+ * line the caret can sit on. So are blank lines at the very top of the
+ * document, which separate nothing. When the caret sits on the separator
+ * itself (an empty line just opened under text), it stays a full line so
+ * there is somewhere to see the caret, and the line after it takes over as
+ * the separator. Only blank lines between top-level blocks are touched; a
+ * blank line inside fenced code, frontmatter, a table or a quote is real
+ * content and left alone.
  *
  * Runs of blank lines are handled as a unit. Looking ahead from every blank
  * line individually made this quadratic in the length of a run: 2000
@@ -159,31 +162,21 @@ function collectBlankLineDecorations(state: EditorState): PendingDecoration[] {
   };
 
   for (const run of cachedBlankLineRuns(state)) {
-    // The caret's empty line is a paragraph that just hasn't been typed yet,
-    // so the gap above it is already the gap above a paragraph. Sizing it by
-    // what follows the whole run instead (nothing, at the end of a document)
-    // would make it loose until the first keystroke and then snap tight,
-    // shifting everything above by the difference.
-    let caretLine: number | null = null;
-    for (let j = run.from; j <= run.to && caretLine === null; j++) if (hasCaret(j)) caretLine = j;
-
-    for (let j = run.from; j <= run.to; j++) {
-      if (hasCaret(j)) continue;
-      const line = state.doc.line(j);
-
-      // The gap goes on the first blank line after text, or the first after
-      // the caret's own empty paragraph; the rest of the run adds nothing.
-      const startsGap = j === run.from || hasCaret(j - 1);
-      const leadsIntoParagraph = caretLine !== null && j < caretLine ? true : run.leadsIntoParagraph;
-
-      const gap = startsGap ? (leadsIntoParagraph ? " cm-mkGapTight" : " cm-mkGapLoose") : "";
-      out.push({
-        from: line.from,
-        to: line.from,
-        isLine: true,
-        deco: Decoration.line({ class: "cm-mkBlank" + gap }),
-      });
-    }
+    // Blank lines at the top of the document separate nothing.
+    if (run.from === 1) continue;
+    const separator = hasCaret(run.from) ? run.from + 1 : run.from;
+    if (separator > run.to) continue;
+    // Anything after the separator in the run — the caret's empty line or
+    // empty lines kept on purpose — is a paragraph to come, so the gap above
+    // it is the tight one; sizing it by what follows the whole run would
+    // make it loose until the first keystroke and then snap tight.
+    const leadsIntoParagraph = separator < run.to || run.leadsIntoParagraph;
+    out.push({
+      from: state.doc.line(separator).from,
+      to: state.doc.line(separator).from,
+      isLine: true,
+      deco: Decoration.line({ class: "cm-mkBlank " + (leadsIntoParagraph ? "cm-mkGapTight" : "cm-mkGapLoose") }),
+    });
   }
 
   return out;
@@ -196,9 +189,8 @@ function collectBlankLineDecorations(state: EditorState): PendingDecoration[] {
  * included — so arrow keys and clicks rebuilt this even though the runs
  * depend on neither. Both identities are unchanged by a selection move, so
  * those transactions reuse the previous runs outright and only redo the
- * cheap caret-dependent pass above (which blank line the caret is on
- * decides which lines stay full-height and where the gap sits, so that part
- * must not be cached).
+ * cheap caret-dependent pass above (whether the caret is on a separator
+ * decides which line collapses, so that part must not be cached).
  */
 let blankLineCache: { doc: EditorState["doc"]; tree: unknown; runs: BlankLineRun[] } | null = null;
 

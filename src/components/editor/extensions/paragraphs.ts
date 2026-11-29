@@ -10,8 +10,12 @@ import { insertNewlineAndIndent } from "@codemirror/commands";
  * never presents the separating blank line as a line: livePreview.ts
  * collapses it into a bit of vertical space, and the pieces here keep the
  * caret and the keyboard from ever treating it as something to land on.
+ * Any blank line beyond that one is an empty line kept on purpose, shown
+ * and navigable like any other.
  *
- *   Enter        new paragraph  (inserts the "\n\n")
+ *   Enter        new paragraph  (inserts the "\n\n"); on an empty line, or
+ *                at the start of a paragraph with nothing above it, one more
+ *                empty line
  *   Shift-Enter  new line inside the paragraph (a markdown hard break, "\\\n")
  *   Backspace    at a paragraph's start, joins it onto the previous one
  *   Delete       at a paragraph's end, pulls the next one up
@@ -34,6 +38,17 @@ function isBlankText(text: string): boolean {
 export function isSeparatorBlank(state: EditorState, lineNumber: number): boolean {
   const line = state.doc.line(lineNumber);
   return isBlankText(line.text) && topLevelBlockAt(state, line.from) === "Document";
+}
+
+/** The one blank line livePreview.ts collapses into a paragraph gap: the
+ *  first of a run between blocks, directly under text. The rest of the run,
+ *  and blank lines at the top of the document, are real empty lines. */
+export function isCollapsedSeparator(state: EditorState, lineNumber: number): boolean {
+  return (
+    lineNumber > 1 &&
+    !isBlankText(state.doc.line(lineNumber - 1).text) &&
+    isSeparatorBlank(state, lineNumber)
+  );
 }
 
 /** Block type of a non-empty line, probed at its first visible character. */
@@ -66,11 +81,18 @@ const newParagraph: Command = (view) => {
     state.changeByRange((range) => {
       const line = state.doc.lineAt(range.head);
       if (isBlankText(line.text)) {
-        // Already on an empty line. Directly under text it completes the
-        // separator; anywhere else another Enter would only stack up
-        // invisible blank lines, so it does nothing.
-        const underText = line.number > 1 && !isBlankText(state.doc.line(line.number - 1).text);
-        if (!underText) return { range };
+        // Already on an empty line: directly under text this completes the
+        // separator, anywhere else it adds one more empty line.
+        return {
+          changes: { from: line.from, insert: "\n" },
+          range: EditorSelection.cursor(line.from + 1),
+        };
+      }
+      const aboveIsBlank = line.number === 1 || isBlankText(state.doc.line(line.number - 1).text);
+      if (range.empty && range.head === line.from && aboveIsBlank) {
+        // At the start of a paragraph that already has its separator (or
+        // the document's top) above it: push it down by one empty line,
+        // rather than a separator's worth that would show as two.
         return {
           changes: { from: line.from, insert: "\n" },
           range: EditorSelection.cursor(line.from + 1),
@@ -220,13 +242,16 @@ export const paragraphKeyBindings: KeyBinding[] = [
  */
 export function skipSeparator(state: EditorState, head: number, previousHead: number): number | null {
   const line = state.doc.lineAt(head);
-  if (!isSeparatorBlank(state, line.number)) return null;
+  if (!isCollapsedSeparator(state, line.number)) return null;
 
   const forward = head > previousHead;
   const scan = (step: 1 | -1): number | null => {
+    // The nearest line that's shown: text, or an empty line kept on purpose.
     for (let n = line.number + step; n >= 1 && n <= state.doc.lines; n += step) {
-      const candidate = state.doc.line(n);
-      if (!isBlankText(candidate.text)) return step === 1 ? candidate.from : candidate.to;
+      if (!isCollapsedSeparator(state, n)) {
+        const candidate = state.doc.line(n);
+        return step === 1 ? candidate.from : candidate.to;
+      }
     }
     return null;
   };

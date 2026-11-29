@@ -39,8 +39,19 @@ describe("Enter", () => {
   it("splits a paragraph at the caret", () => {
     expect(press("Enter", "ab|cd")).toEqual({ doc: "ab\n\ncd", caret: 4 });
   });
-  it("does not stack blank lines on an empty paragraph", () => {
-    expect(press("Enter", "one\n\n|")?.doc).toBe("one\n\n");
+  it("adds another empty line on an empty paragraph, as many as pressed", () => {
+    expect(press("Enter", "one\n\n|")).toEqual({ doc: "one\n\n\n", caret: 6 });
+    expect(press("Enter", "one\n\n\n|")).toEqual({ doc: "one\n\n\n\n", caret: 7 });
+  });
+  it("adds empty lines between paragraphs", () => {
+    expect(press("Enter", "one\n\n|\ntwo")).toEqual({ doc: "one\n\n\n\ntwo", caret: 6 });
+  });
+  it("adds empty lines at the very beginning", () => {
+    expect(press("Enter", "|one")).toEqual({ doc: "\none", caret: 1 });
+    expect(press("Enter", "|\none")).toEqual({ doc: "\n\none", caret: 1 });
+  });
+  it("pushes a paragraph down by one line from its start", () => {
+    expect(press("Enter", "one\n\n|two")).toEqual({ doc: "one\n\n\ntwo", caret: 6 });
   });
   it("leaves lists to the default handler", () => {
     expect(press("Enter", "- item|")).toBeNull();
@@ -78,6 +89,12 @@ describe("skipSeparator", () => {
   });
   it("moves back past the separator", () => {
     expect(skipSeparator(stateOf(doc), 4, 5)).toBe(3);
+  });
+  it("lands on empty lines kept on purpose, skipping only the separator", () => {
+    // "a\n\n\nb": line 2 is the separator, line 3 a real empty line.
+    expect(skipSeparator(stateOf("a\n\n\nb"), 2, 1)).toBe(3);
+    expect(skipSeparator(stateOf("a\n\n\nb"), 3, 2)).toBeNull();
+    expect(skipSeparator(stateOf("\n\na"), 0, 1)).toBeNull();
   });
   it("ignores ordinary lines", () => {
     expect(skipSeparator(stateOf(doc), 1, 0)).toBeNull();

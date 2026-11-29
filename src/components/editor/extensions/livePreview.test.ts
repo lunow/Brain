@@ -39,20 +39,27 @@ describe("blank-line decorations", () => {
     expect(blankLines(empty)).toEqual(blankLines(typed));
   });
 
-  it("closes off with a loose gap after the caret's paragraph when a heading follows", () => {
-    expect(blankLines(stateOf("Hello\n\n\n\n# Next", 7))).toEqual([
-      "2:cm-mkBlank cm-mkGapTight",
-      "4:cm-mkBlank cm-mkGapLoose",
-    ]);
+  it("shows every blank line after the separator as a real empty line", () => {
+    expect(blankLines(stateOf("Hello\n\n\n\n# Next", 0))).toEqual(["2:cm-mkBlank cm-mkGapTight"]);
+  });
+
+  it("shows blank lines at the top of the document", () => {
+    expect(blankLines(stateOf("\n\nHello", 7))).toEqual([]);
+  });
+
+  it("closes off with a loose gap when nothing but a heading follows", () => {
+    expect(blankLines(stateOf("Hello\n\n# Next", 0))).toEqual(["2:cm-mkBlank cm-mkGapLoose"]);
   });
 
   it("recollapses a line the caret has left, on a selection-only update", () => {
-    const state = stateOf("Hello\n\n", 7);
+    // Caret on the separator itself: it stays a line, line 3 collapses.
+    const state = stateOf("Hello\n\n", 6);
+    expect(blankLines(state)).toEqual(["3:cm-mkBlank cm-mkGapLoose"]);
     // A pure caret move: the doc and the syntax tree are untouched, which is
     // exactly the case the run cache has to not answer from a stale result.
     const moved = state.update({ selection: EditorSelection.cursor(0) }).state;
     expect(moved.doc.toString()).toBe(state.doc.toString());
-    expect(blankLines(moved)).toEqual(["2:cm-mkBlank cm-mkGapLoose", "3:cm-mkBlank"]);
+    expect(blankLines(moved)).toEqual(["2:cm-mkBlank cm-mkGapTight"]);
   });
 
   it("moves the gap onto the line after the caret's own blank line", () => {
