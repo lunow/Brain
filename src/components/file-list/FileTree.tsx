@@ -19,6 +19,7 @@ import {
   type MarkdownFileEntry,
 } from "@/lib/tauri-commands";
 import { useWorkspaceStore } from "@/stores/workspace";
+import { useUiStore } from "@/stores/ui";
 import { useFileOperations } from "@/hooks/useFileOperations";
 import { ContextMenu, type ContextMenuEntry } from "@/components/common/ContextMenu";
 import { InlineRenameInput } from "@/components/common/InlineRenameInput";
@@ -229,6 +230,8 @@ function TreeFileRow({ file, depth }: { file: MarkdownFileEntry; depth: number }
             focusParent(e.currentTarget);
           } else if (e.key === "Enter" || e.key === " ") {
             e.preventDefault();
+            // Enter on the file that's already open goes into its text.
+            if (e.key === "Enter" && isSelected && useUiStore.getState().focusEditorAtEnd()) return;
             selectFile(file.path);
           } else if (e.key === "F2") {
             e.preventDefault();

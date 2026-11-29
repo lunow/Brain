@@ -3,7 +3,6 @@ import { useWorkspaceStore } from "@/stores/workspace";
 import { useUiStore, hasRightSidebar } from "@/stores/ui";
 import { useAppearanceStore } from "@/stores/appearance";
 import { useFileOperations } from "./useFileOperations";
-import { isMac } from "@/lib/platform";
 
 /**
  * Cmd+K (jump-to-anything command palette), Cmd+N/Shift+N (new file/folder),
@@ -14,9 +13,13 @@ import { isMac } from "@/lib/platform";
  * Escape (exit fullscreen), Cmd+Plus/Minus/0 (app font scale — deliberately NOT
  * the WKWebView's own pinch/Cmd-zoom, which would zoom UI chrome and prose
  * together at a fixed native step; this scales the app's own rem tokens),
- * Ctrl+Left/Right (back/forward through the files opened; also Cmd+[ / Cmd+]
- * on macOS, where Ctrl+arrows switch Spaces and never reach the app).
+ * Ctrl+Alt+Left/Right (back/forward through the files opened), Enter with
+ * nothing focused (into the open markdown file, at its end).
  */
+/** Elements with their own use for Enter. */
+const INTERACTIVE =
+  "input, textarea, select, button, a[href], summary, [contenteditable=''], [contenteditable=true], [role=button], [role=link], [role=treeitem], [role=option], [role=menuitem], [role=tab], [tabindex]:not([tabindex='-1'])";
+
 export function useGlobalShortcuts() {
   const selectedFolderPath = useWorkspaceStore((s) => s.selectedFolderPath);
   const selectedFilePath = useWorkspaceStore((s) => s.selectedFilePath);
@@ -43,23 +46,23 @@ export function useGlobalShortcuts() {
   const toggleCustomColors = useAppearanceStore((s) => s.toggleCustomColors);
   const { createFileMutation, createFolderMutation } = useFileOperations();
 
-  // Back/forward. Listens in the capture phase: the editor binds
-  // Ctrl+Left/Right to jumping a word, and would otherwise see the key first
-  // and move the caret on the way out of the file. Text fields (rename,
-  // palette search, table cells) keep the word jump.
+  // Back/forward with Ctrl+Alt+Left/Right — the same keys on Linux and
+  // macOS, and clear of both Ctrl+arrows and Option+arrows, which move by
+  // word while writing. Listens in the capture phase so nothing on the way
+  // (the editor, the CSV table) can take the keys first. Text fields
+  // (rename, palette search, a cell being edited) are left alone.
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
-      if (e.altKey || e.shiftKey) return;
+      if (!e.ctrlKey || !e.altKey || e.shiftKey || e.metaKey) return;
       let direction: -1 | 1 | null = null;
-      if (e.ctrlKey && !e.metaKey && e.key === "ArrowLeft") direction = -1;
-      else if (e.ctrlKey && !e.metaKey && e.key === "ArrowRight") direction = 1;
-      else if (isMac && e.metaKey && !e.ctrlKey && e.code === "BracketLeft") direction = -1;
-      else if (isMac && e.metaKey && !e.ctrlKey && e.code === "BracketRight") direction = 1;
+      if (e.key === "ArrowLeft") direction = -1;
+      else if (e.key === "ArrowRight") direction = 1;
       if (direction === null) return;
-      const target = e.target as HTMLElement | null;
-      if (target?.closest("input, textarea, select")) return;
-      // The editor itself is contentEditable; a table cell being edited inside
-      // it is too, and keeps its word jump.
+      const target = e.target instanceof HTMLElement ? e.target : null;
+      // The CSV table's hidden key-catching textarea isn't a text field.
+      if (target?.closest("input, textarea, select") && !target.closest("[data-keyboard-sink]")) return;
+      // The editor itself is contentEditable; so is a table cell being
+      // edited inside it, which is a text field like any other.
       if (target?.isContentEditable && !target.classList.contains("cm-content")) return;
       e.preventDefault();
       e.stopPropagation();
@@ -69,6 +72,26 @@ export function useGlobalShortcuts() {
     }
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, []);
+
+  // Enter while nothing in particular has focus — the file was opened with
+  // a click and the keyboard isn't in anything yet — goes into the open
+  // markdown file, at its end. Bubble phase, after everything that might
+  // have a use for the key: a focused button, link or row, any field, the
+  // palette and open menus all keep their Enter.
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key !== "Enter" || e.defaultPrevented || e.isComposing) return;
+      if (e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
+      const ui = useUiStore.getState();
+      if (ui.commandPaletteOpen || ui.settingsOpen || ui.activeEditorView?.hasFocus) return;
+      if (document.querySelector("[role=menu], [data-table-menu]")) return;
+      const target = e.target instanceof HTMLElement ? e.target : null;
+      if (target && target !== document.body && target.closest(INTERACTIVE)) return;
+      if (ui.focusEditorAtEnd()) e.preventDefault();
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
   useEffect(() => {

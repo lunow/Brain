@@ -1,5 +1,6 @@
 import { create } from "zustand";
-import type { EditorView } from "@codemirror/view";
+import { EditorView } from "@codemirror/view";
+import { EditorSelection } from "@codemirror/state";
 
 export type WidthPreset = "narrow" | "normal" | "full" | "a4";
 export type WritingMode = "ideate" | "explore" | "write" | "review";
@@ -150,6 +151,10 @@ interface UiState {
    *  drift from the real document. */
   activeEditorView: EditorView | null;
   setActiveEditorView: (view: EditorView | null) => void;
+  /** Puts the caret at the end of the open markdown file and focuses it —
+   *  Enter with nothing else to do (useGlobalShortcuts, the file list).
+   *  False when no markdown editor is open. */
+  focusEditorAtEnd: () => boolean;
 
   /** Drag-to-resize widths for the tree, file list, and right sidebar
    *  columns. Persisted to localStorage so layout choices survive restarts. */
@@ -208,6 +213,21 @@ export const useUiStore = create<UiState>((set, get) => ({
 
   activeEditorView: null,
   setActiveEditorView: (view) => set({ activeEditorView: view }),
+  focusEditorAtEnd: () => {
+    const view = get().activeEditorView;
+    if (!view || get().writingMode === "explore") return false;
+    const end = view.state.doc.length;
+    // Before focusing: the scroll ends a scroll restore still in progress
+    // (editor/scrollMemory.ts), which shows the text again — hidden text
+    // can't take focus.
+    view.dispatch({
+      selection: EditorSelection.cursor(end),
+      scrollIntoView: true,
+      effects: EditorView.scrollIntoView(end, { y: "center" }),
+    });
+    view.focus();
+    return true;
+  },
 
 
   treeWidth: initialPanelWidths.tree,
