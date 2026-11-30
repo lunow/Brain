@@ -1,6 +1,7 @@
 import type { EditorState } from "@codemirror/state";
 import { Decoration, WidgetType } from "@codemirror/view";
 import { findSmartTypographyMatches, type Locale } from "@/typography/smartText";
+import { rangeIndex } from "./rangeIndex";
 
 class SmartTextWidget extends WidgetType {
   constructor(private text: string) {
@@ -33,30 +34,34 @@ export interface DecorationEntry {
 }
 
 /**
- * Runs smart typography over the whole document and returns decorations
- * for whichever matches don't fall inside `excludedRanges` — code spans,
- * fenced code, frontmatter, and link targets, collected by the caller
- * during its own tree walk. Applied unconditionally (not gated by
+ * Runs smart typography over [from, to] and returns decorations for
+ * whichever matches lie inside it and don't fall inside `excludedRanges` —
+ * code spans, fenced code, frontmatter, and link targets, collected by the
+ * caller during its own tree walk. Applied unconditionally (not gated by
  * active-line like markdown-marker-hiding): the substitutions are meant
  * to be live as you type, the same way word processors auto-correct
  * quotes, not a "preview when unfocused" affordance.
+ *
+ * The matcher looks at the characters on either side of a match, so it
+ * reads a little past both ends of the range, and keeps only what's inside.
  */
 export function collectSmartTypographyDecorations(
   state: EditorState,
   excludedRanges: { from: number; to: number }[],
+  from = 0,
+  to = state.doc.length,
 ): DecorationEntry[] {
   const locale = detectLocale(state);
-  const text = state.doc.toString();
-  const matches = findSmartTypographyMatches(text, locale);
-  const sorted = [...excludedRanges].sort((a, b) => a.from - b.from);
-
-  const overlapsExcluded = (from: number, to: number) => sorted.some((r) => from < r.to && to > r.from);
-  const pointExcluded = (pos: number) => sorted.some((r) => pos > r.from && pos < r.to);
+  const start = Math.max(0, from - CONTEXT);
+  const text = state.doc.sliceString(start, Math.min(state.doc.length, to + CONTEXT));
+  const excluded = rangeIndex(excludedRanges);
 
   const out: DecorationEntry[] = [];
-  for (const m of matches) {
+  for (const raw of findSmartTypographyMatches(text, locale)) {
+    const m = { from: raw.from + start, to: raw.to + start, replacement: raw.replacement };
+    if (m.from < from || m.to > to) continue;
     if (m.from === m.to) {
-      if (pointExcluded(m.from)) continue;
+      if (excluded.contains(m.from)) continue;
       out.push({
         from: m.from,
         to: m.from,
@@ -64,8 +69,11 @@ export function collectSmartTypographyDecorations(
       });
       continue;
     }
-    if (overlapsExcluded(m.from, m.to)) continue;
+    if (excluded.overlaps(m.from, m.to)) continue;
     out.push({ from: m.from, to: m.to, deco: Decoration.replace({ widget: new SmartTextWidget(m.replacement) }) });
   }
   return out;
 }
+
+/** How far past the range the matcher may need to look. */
+const CONTEXT = 8;

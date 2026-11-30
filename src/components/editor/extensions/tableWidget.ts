@@ -1,5 +1,6 @@
 import { EditorView, WidgetType } from "@codemirror/view";
 import contextMenuStyles from "@/components/common/ContextMenu.module.css";
+import { modClickLabel } from "@/lib/platform";
 
 type Align = "left" | "right" | "center" | null;
 
@@ -147,7 +148,7 @@ function renderInlineMarkdownToNodes(text: string): DocumentFragment {
       const link = document.createElement("span");
       link.className = "cm-mkLink";
       link.dataset.href = match[5];
-      link.title = "⌘-click to open";
+      link.title = `${modClickLabel} to open`;
       link.textContent = match[4];
       frag.appendChild(link);
     }
@@ -357,11 +358,7 @@ function setDropIndicator(el: HTMLElement, edge: "before" | "after" | null, axis
 type DragPayload = { kind: "row" | "col"; index: number };
 
 export class TableWidget extends WidgetType {
-  constructor(
-    private source: string,
-    private from: number,
-    private to: number,
-  ) {
+  constructor(private source: string) {
     super();
   }
 
@@ -399,7 +396,13 @@ export class TableWidget extends WidgetType {
       // cursor was left before the table was ever touched, often doc start) —
       // pinning the viewport to it on commit would jump the scroll position
       // to that unrelated spot instead of leaving the table in view.
-      view.dispatch({ changes: { from: this.from, to: this.to, insert: newSource }, userEvent: "input.table" });
+      // Where the table is now, not where it was when this DOM was built: the
+      // DOM is kept across rebuilds while the source is unchanged (eq()), so
+      // text typed above the table since then has moved it.
+      const from = view.posAtDOM(container);
+      const to = from + this.source.length;
+      if (view.state.sliceDoc(from, to) !== this.source) return;
+      view.dispatch({ changes: { from, to, insert: newSource }, userEvent: "input.table" });
       if (scrollParent && scrollTop !== undefined) scrollParent.scrollTop = scrollTop;
     };
 

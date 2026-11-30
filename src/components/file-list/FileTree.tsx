@@ -20,6 +20,7 @@ import {
 } from "@/lib/tauri-commands";
 import { useWorkspaceStore } from "@/stores/workspace";
 import { useUiStore } from "@/stores/ui";
+import { fileManagerName } from "@/lib/platform";
 import { useFileOperations } from "@/hooks/useFileOperations";
 import { ContextMenu, type ContextMenuEntry } from "@/components/common/ContextMenu";
 import { InlineRenameInput } from "@/components/common/InlineRenameInput";
@@ -196,7 +197,7 @@ function TreeFileRow({ file, depth }: { file: MarkdownFileEntry; depth: number }
   const menuItems: ContextMenuEntry[] = [
     { label: "Rename", onSelect: () => startRename(file.path) },
     { label: "Duplicate", onSelect: () => ops.duplicate(file.path) },
-    { label: "Reveal in Finder", onSelect: () => revealInFinder(file.path) },
+    { label: `Reveal in ${fileManagerName}`, onSelect: () => revealInFinder(file.path) },
     "separator",
     { label: "Delete", onSelect: () => ops.remove(file.path) },
   ];
@@ -331,7 +332,7 @@ function TreeFolderRow({ path, name, depth }: { path: string; name: string; dept
     },
     "separator",
     { label: "Rename", onSelect: () => startRename(path) },
-    { label: "Reveal in Finder", onSelect: () => revealInFinder(path) },
+    { label: `Reveal in ${fileManagerName}`, onSelect: () => revealInFinder(path) },
     "separator",
     { label: "Delete", onSelect: () => ops.remove(path) },
   ];
@@ -493,7 +494,7 @@ function FileTreeBody({ rootPath }: { rootPath: string }) {
     { label: "New CSV", onSelect: () => rootOps.createCsv(rootPath) },
     { label: "New Folder", onSelect: () => rootOps.createFolder(rootPath) },
     "separator",
-    { label: "Reveal in Finder", onSelect: () => revealInFinder(rootPath) },
+    { label: `Reveal in ${fileManagerName}`, onSelect: () => revealInFinder(rootPath) },
   ];
 
   // Only an answer once both listings have actually resolved — otherwise the

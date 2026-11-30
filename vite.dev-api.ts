@@ -210,6 +210,13 @@ async function handleCommand(cmd: string, args: Record<string, unknown>): Promis
     case "get_launch_folder": {
       return null;
     }
+    // Dev-only diagnostics from src/lib/hitchLogger.ts: one line per freeze.
+    case "dev_log": {
+      const file = path.join(process.cwd(), "node_modules", ".cache", "hitches.log");
+      await fs.mkdir(path.dirname(file), { recursive: true });
+      await fs.appendFile(file, String(args.line) + "\n");
+      return null;
+    }
     case "list_dir_children": {
       const dirPath = args.path as string;
       const dirents = await fs.readdir(dirPath, { withFileTypes: true });

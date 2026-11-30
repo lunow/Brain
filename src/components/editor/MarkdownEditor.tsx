@@ -7,6 +7,8 @@ import { GFM } from "@lezer/markdown";
 import { livePreviewField } from "./extensions/livePreview";
 import { formattingKeyBindings } from "./extensions/formatting";
 import { paragraphKeyBindings, paragraphs } from "./extensions/paragraphs";
+import { noOrphanPunctuation } from "./extensions/noOrphanPunctuation";
+import { expandSelectionExtension, expandSelectionKeyBindings } from "./extensions/expandSelection";
 import { pathLinkClickHandler } from "./extensions/pathLink";
 import { mdLinkClickHandler } from "./extensions/mdLink";
 import { pasteLinkHandler } from "./extensions/pasteLink";
@@ -83,9 +85,17 @@ export function MarkdownEditor({
       doc: content,
       extensions: [
         history(),
-        keymap.of([...formattingKeyBindings, ...paragraphKeyBindings, ...defaultKeymap, ...historyKeymap]),
+        keymap.of([
+          ...formattingKeyBindings,
+          ...expandSelectionKeyBindings,
+          ...paragraphKeyBindings,
+          ...defaultKeymap,
+          ...historyKeymap,
+        ]),
+        expandSelectionExtension,
         markdown({ base: markdownLanguage, extensions: [GFM, frontmatterExtension] }),
         EditorView.lineWrapping,
+        noOrphanPunctuation,
         livePreviewField,
         paragraphs,
         pathLinkClickHandler,

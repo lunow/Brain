@@ -9,6 +9,7 @@ import { FolderIcon, FolderOpenIcon } from "@/components/common/icons";
 import { formatRelativeTime } from "@/lib/relativeTime";
 import { displayPath } from "./displayPath";
 import styles from "./WorkspaceRootItem.module.css";
+import { fileManagerName } from "@/lib/platform";
 
 function pluralize(count: number, noun: string): string {
   return `${count} ${noun}${count === 1 ? "" : "s"}`;
@@ -49,7 +50,7 @@ export function WorkspaceRootItem({ root, homeDir, onRemoveRoot }: WorkspaceRoot
     { label: "New Subfolder", onSelect: () => createFolderMutation.mutate(root.path) },
     "separator",
     { label: "Rename", onSelect: () => startRename(root.path) },
-    { label: "Reveal in Finder", onSelect: () => revealInFinder(root.path) },
+    { label: `Reveal in ${fileManagerName}`, onSelect: () => revealInFinder(root.path) },
     "separator",
     { label: "Delete", onSelect: () => deleteMutation.mutate(root.path) },
     "separator",

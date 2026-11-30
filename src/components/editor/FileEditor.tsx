@@ -319,18 +319,24 @@ function MarkdownFileEditor() {
     if (!selectedFilePath) return;
     let disposed = false;
 
+    // Overlapping workspaces report the same change once each, a few ms
+    // apart: read the file once per burst, not once per report.
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const unlistenPromise = listen<FsChangedPayload>("fs://changed", (event) => {
       if (disposed) return;
       if (!event.payload.paths.includes(selectedFilePath)) return;
-
-      readSettledFile(selectedFilePath).then((freshContent) => {
-        if (disposed || freshContent === null) return;
-        queryClient.setQueryData(["fileContent", selectedFilePath], freshContent);
-      });
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        readSettledFile(selectedFilePath).then((freshContent) => {
+          if (disposed || freshContent === null) return;
+          queryClient.setQueryData(["fileContent", selectedFilePath], freshContent);
+        });
+      }, 150);
     });
 
     return () => {
       disposed = true;
+      clearTimeout(timer);
       unlistenPromise.then((unlisten) => unlisten());
     };
   }, [selectedFilePath, queryClient]);

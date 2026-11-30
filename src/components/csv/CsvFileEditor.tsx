@@ -108,14 +108,20 @@ export function CsvFileEditor({ path }: { path: string }) {
 
   useEffect(() => {
     let disposed = false;
+    // Once per burst: overlapping workspaces report the same change each.
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const unlistenPromise = listen<FsChangedPayload>("fs://changed", (event) => {
       if (disposed || !event.payload.paths.includes(path)) return;
-      readSettledFile(path).then((fresh) => {
-        if (!disposed && fresh !== null) queryClient.setQueryData(["fileContent", path], fresh);
-      });
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        readSettledFile(path).then((fresh) => {
+          if (!disposed && fresh !== null) queryClient.setQueryData(["fileContent", path], fresh);
+        });
+      }, 150);
     });
     return () => {
       disposed = true;
+      clearTimeout(timer);
       unlistenPromise.then((unlisten) => unlisten());
     };
   }, [path, queryClient]);

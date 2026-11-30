@@ -4,14 +4,14 @@ use std::fs;
 use std::path::Path;
 use std::time::UNIX_EPOCH;
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn read_file(path: String) -> Result<String, String> {
     fs::read_to_string(&path).map_err(|e| e.to_string())
 }
 
 /// Writes via a sibling temp file + rename so a crash or power loss mid-write
 /// never leaves the target file truncated or partially written.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn write_file(path: String, content: String) -> Result<(), String> {
     let target = Path::new(&path);
     let file_name = target
@@ -26,7 +26,7 @@ pub fn write_file(path: String, content: String) -> Result<(), String> {
 
 /// Writes arbitrary bytes (e.g. an exported PDF) via the same
 /// temp-file-then-rename pattern as `write_file`.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn write_binary_file(path: String, data: Vec<u8>) -> Result<(), String> {
     let target = Path::new(&path);
     let file_name = target
@@ -59,7 +59,7 @@ pub struct MarkdownFileEntry {
 /// `include_csv` additionally lists `.csv` files (opened in the table view)
 /// for the callers that browse files — the tree and the palette — while the
 /// note graph, which only links notes, leaves it off.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn list_markdown_files(
     folder_path: String,
     recursive: bool,

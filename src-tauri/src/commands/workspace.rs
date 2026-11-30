@@ -89,12 +89,12 @@ fn disambiguate(mut roots: Vec<RootFolder>) -> Vec<RootFolder> {
     roots
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn get_workspace_roots(app: AppHandle) -> Result<Vec<RootFolder>, String> {
     Ok(disambiguate(read_roots(&app)?))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn add_root_folder(
     app: AppHandle,
     registry: State<'_, WatcherRegistry>,
@@ -124,7 +124,7 @@ pub fn add_root_folder(
     Ok(root)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn remove_root_folder(
     app: AppHandle,
     registry: State<'_, WatcherRegistry>,

@@ -29,14 +29,12 @@ fn dedupe_name(dir: &Path, base_stem: &str, extension: Option<&str>) -> String {
     }
 }
 
-#[tauri::command]
+/// Shows `path` selected in the system file manager: Finder on macOS, the
+/// FileManager1 D-Bus service (Nautilus, Dolphin, …) on Linux. Was `open -R`,
+/// which only exists on macOS.
+#[tauri::command(async)]
 pub fn reveal_in_finder(path: String) -> Result<(), String> {
-    std::process::Command::new("open")
-        .arg("-R")
-        .arg(&path)
-        .spawn()
-        .map_err(|e| e.to_string())?;
-    Ok(())
+    tauri_plugin_opener::reveal_item_in_dir(&path).map_err(|e| e.to_string())
 }
 
 /// Header row a new CSV starts with, so the table view opens on something to
@@ -44,7 +42,7 @@ pub fn reveal_in_finder(path: String) -> Result<(), String> {
 const NEW_CSV_CONTENT: &str = "Column 1,Column 2,Column 3\n,,\n";
 
 /// Creates a markdown note — or a CSV table when `name` ends in `.csv`.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn create_file(parent_dir: String, name: String) -> Result<EntryMeta, String> {
     let dir = Path::new(&parent_dir);
     let (stem, ext, content) = match name.strip_suffix(".csv") {
@@ -61,7 +59,7 @@ pub fn create_file(parent_dir: String, name: String) -> Result<EntryMeta, String
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn create_folder(parent_dir: String, name: String) -> Result<EntryMeta, String> {
     let dir = Path::new(&parent_dir);
     let final_name = dedupe_name(dir, &name, None);
@@ -74,7 +72,7 @@ pub fn create_folder(parent_dir: String, name: String) -> Result<EntryMeta, Stri
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn duplicate_entry(path: String) -> Result<EntryMeta, String> {
     let src = Path::new(&path);
     let dir = src.parent().ok_or("Path has no parent directory")?;
@@ -99,7 +97,7 @@ pub fn duplicate_entry(path: String) -> Result<EntryMeta, String> {
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn rename_entry(path: String, new_name: String) -> Result<String, String> {
     let src = Path::new(&path);
     let parent = src.parent().ok_or("Path has no parent directory")?;
@@ -108,12 +106,12 @@ pub fn rename_entry(path: String, new_name: String) -> Result<String, String> {
     Ok(dest.to_string_lossy().to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn delete_entry(path: String) -> Result<(), String> {
     trash::delete(&path).map_err(|e| e.to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn move_entry(src_path: String, dest_dir: String) -> Result<String, String> {
     let src = Path::new(&src_path);
     let dir = Path::new(&dest_dir);

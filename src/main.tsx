@@ -12,6 +12,9 @@ import "./styles/typography.css";
 
 installTauriDevBridgeIfNeeded();
 
+// Dev-only freeze diagnostics; see the file for what it records and where.
+if (import.meta.env.DEV) void import("./lib/hitchLogger").then((m) => m.installHitchLogger());
+
 // Dev/QA-only route for the typography specimen page. No router dependency
 // for one debug page — a hash check at the root is enough.
 const isSpecimenRoute = window.location.hash === "#/typography";

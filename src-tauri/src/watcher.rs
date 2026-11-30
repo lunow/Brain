@@ -2,7 +2,9 @@ use notify::RecursiveMode;
 use notify_debouncer_full::{new_debouncer, DebounceEventResult, Debouncer, RecommendedCache};
 use serde::Serialize;
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Component, Path, PathBuf};
+
+use crate::commands::ignore::is_ignored_dir;
 use std::sync::Mutex;
 use std::time::Duration;
 use tauri::{AppHandle, Emitter};
@@ -19,11 +21,21 @@ struct FsChangedPayload {
     paths: Vec<String>,
 }
 
-fn is_noise(path: &Path) -> bool {
-    path.file_name()
-        .and_then(|n| n.to_str())
-        .map(|name| name.starts_with('.'))
-        .unwrap_or(false)
+/// A change nobody looking at the workspace can see: anything inside a hidden
+/// folder (`.git`, editor and tool caches) or a folder every walk skips
+/// (`target`, `node_modules`, ...), or a hidden file. Only the last path
+/// component used to be checked, so a build writing into `target/` or git
+/// packing objects reported a stream of changes, and each one made the
+/// frontend re-list every folder on screen.
+fn is_noise(root: &Path, path: &Path) -> bool {
+    let relative = path.strip_prefix(root).unwrap_or(path);
+    relative.components().any(|c| match c {
+        Component::Normal(name) => name
+            .to_str()
+            .map(|n| n.starts_with('.') || is_ignored_dir(n))
+            .unwrap_or(false),
+        _ => false,
+    })
 }
 
 /// Starts a debounced watcher for `path`, emitting `fs://changed` events
@@ -32,6 +44,7 @@ fn is_noise(path: &Path) -> bool {
 pub fn watch_root(app: &AppHandle, registry: &WatcherRegistry, root_id: String, path: String) {
     let app_handle = app.clone();
     let root_id_for_handler = root_id.clone();
+    let root = PathBuf::from(&path);
 
     let debouncer = new_debouncer(
         Duration::from_millis(400),
@@ -41,7 +54,7 @@ pub fn watch_root(app: &AppHandle, registry: &WatcherRegistry, root_id: String, 
             let paths: Vec<String> = events
                 .iter()
                 .flat_map(|e| e.paths.iter())
-                .filter(|p| !is_noise(p))
+                .filter(|p| !is_noise(&root, p))
                 .map(|p| p.to_string_lossy().to_string())
                 .collect();
             if paths.is_empty() {
@@ -67,4 +80,21 @@ pub fn watch_root(app: &AppHandle, registry: &WatcherRegistry, root_id: String, 
 
 pub fn unwatch_root(registry: &WatcherRegistry, root_id: &str) {
     registry.0.lock().unwrap().remove(root_id);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ignores_changes_inside_hidden_and_build_folders() {
+        let root = Path::new("/w");
+        assert!(is_noise(root, Path::new("/w/project/.git/objects/ab/cdef")));
+        assert!(is_noise(root, Path::new("/w/app/target/debug/deps/x.o")));
+        assert!(is_noise(root, Path::new("/w/site/node_modules/pkg/README.md")));
+        assert!(is_noise(root, Path::new("/w/notes/.draft.md")));
+        assert!(!is_noise(root, Path::new("/w/notes/idea.md")));
+        // A workspace that itself lives under a hidden folder still works.
+        assert!(!is_noise(Path::new("/home/me/.notes"), Path::new("/home/me/.notes/a.md")));
+    }
 }

@@ -1,6 +1,6 @@
 /*
- * Whole-app monochrome palette. No hue anywhere except the OS text-selection
- * highlight, which is left unstyled on purpose. Light/dark follow the macOS
+ * Whole-app monochrome palette, with no hue anywhere — text selection
+ * included (see ::selection at the end). Light/dark follow the macOS
  * appearance automatically via prefers-color-scheme (WKWebView tracks it
  * live, no extra plumbing needed).
  */
@@ -184,4 +184,18 @@
   --diff-new-text: #85c98f;
   --hint-text: #7db2f2;
   --hint-bg: #202b3a;
+}
+
+/* Selected text gets a soft tint of the text colour itself rather than the
+   OS's blue accent: it follows light, dark and custom colours with the rest
+   of the palette and needs no colour of its own. Translucent, so it reads the
+   same over the page, a code block or a table. The text stays the text
+   colour; inverting it (dark boxes, light text) looked heavy, since the
+   browser paints each wrapped line's selection as a separate full-height
+   box. The editor shows the native selection, so this is what it uses too
+   (.cm-selectionBackground in theme.ts only covers CodeMirror's own drawn
+   selection, which isn't enabled). */
+::selection {
+  color: var(--text-primary);
+  background-color: color-mix(in srgb, var(--text-primary) 16%, transparent);
 }

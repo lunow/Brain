@@ -15,7 +15,7 @@ pub struct DirEntryLite {
 /// Lists the immediate subdirectories of `path`, powering lazy expansion of
 /// the folder tree. Files are excluded here; the middle column lists them
 /// separately via `list_markdown_files`.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn list_dir_children(path: String) -> Result<Vec<DirEntryLite>, String> {
     let dir = Path::new(&path);
     let read_dir = fs::read_dir(dir).map_err(|e| e.to_string())?;
@@ -45,7 +45,7 @@ pub fn list_dir_children(path: String) -> Result<Vec<DirEntryLite>, String> {
 /// Recursively lists every subfolder under `path`, at any depth — powers
 /// the Cmd+K command palette's folder search, unlike `list_dir_children`
 /// which only lists one level for lazy tree expansion.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn list_all_folders(path: String) -> Result<Vec<DirEntryLite>, String> {
     let mut entries = Vec::new();
     collect_folders(Path::new(&path), &mut entries)?;
@@ -88,7 +88,7 @@ pub struct FolderStats {
 /// excluded, same convention as `list_dir_children`) and finds the most
 /// recent file modification time — powers the left sidebar's per-workspace
 /// summary line, shown instead of an expandable subfolder tree.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn get_folder_stats(path: String) -> Result<FolderStats, String> {
     let mut stats = FolderStats {
         folder_count: 0,

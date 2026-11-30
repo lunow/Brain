@@ -23,7 +23,7 @@ impl Default for AppSettings {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn get_settings(app: AppHandle) -> Result<AppSettings, String> {
     let store = app.store(STORE_FILE).map_err(|e| e.to_string())?;
     Ok(store
@@ -32,7 +32,7 @@ pub fn get_settings(app: AppHandle) -> Result<AppSettings, String> {
         .unwrap_or_default())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn set_settings(app: AppHandle, settings: AppSettings) -> Result<(), String> {
     let store = app.store(STORE_FILE).map_err(|e| e.to_string())?;
     store.set(

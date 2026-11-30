@@ -1,5 +1,5 @@
 import { syntaxTree } from "@codemirror/language";
-import { type EditorState, RangeSetBuilder, StateField, type Transaction } from "@codemirror/state";
+import { type EditorState, StateField, type Transaction } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, WidgetType } from "@codemirror/view";
 import { CodeBlockWidget } from "./codeBlockWidget";
 import { FrontmatterWidget } from "./frontmatterWidget";
@@ -8,6 +8,7 @@ import { TableWidget } from "./tableWidget";
 import { collectSmartTypographyDecorations } from "./smartTypographyIntegration";
 import { collectPathLinkDecorations } from "./pathLink";
 import { topLevelBlockAt } from "./paragraphs";
+import { modClickLabel } from "@/lib/platform";
 import { autolinkHref } from "@/lib/notePaths";
 
 /**
@@ -33,8 +34,10 @@ import { autolinkHref } from "@/lib/notePaths";
  * This must be a StateField rather than a ViewPlugin: fenced code blocks
  * and horizontal rules render as block-level widgets, and CM6 requires
  * block decorations to come from a StateField (RangeError otherwise).
- * That means decorations are computed over the whole document rather than
- * just the viewport — fine at the document sizes this app targets.
+ * That means decorations cover the whole document rather than just the
+ * viewport. They're built once in full, and after that each transaction
+ * rebuilds only the blocks it touched (see dirtyRegions): rebuilding the
+ * whole document on every keystroke cost ~35ms in an 80 KB file.
  */
 
 class HrWidget extends WidgetType {
@@ -127,12 +130,15 @@ interface BlankLineRun {
  * straddle a block boundary — the delimiter that would end a block is
  * itself a non-blank line — so one lookup describes the whole run.
  */
-function collectBlankLineRuns(state: EditorState): BlankLineRun[] {
+function collectBlankLineRuns(state: EditorState, from: number, to: number): BlankLineRun[] {
   const runs: BlankLineRun[] = [];
   const lineCount = state.doc.lines;
   const isBlank = (n: number) => state.doc.line(n).text.trim().length === 0;
+  const last = state.doc.lineAt(to).number;
 
-  for (let i = 1; i <= lineCount; i++) {
+  // A run is reported by the region holding its first line; regions start
+  // where a block ends, so a run never starts before the region's first line.
+  for (let i = state.doc.lineAt(from).number; i <= last; i++) {
     if (!isBlank(i)) continue;
 
     // Extent of this run of blank lines, and the block it sits in, found once.
@@ -154,14 +160,14 @@ function collectBlankLineRuns(state: EditorState): BlankLineRun[] {
   return runs;
 }
 
-function collectBlankLineDecorations(state: EditorState): PendingDecoration[] {
+function collectBlankLineDecorations(state: EditorState, from: number, to: number): PendingDecoration[] {
   const out: PendingDecoration[] = [];
   const hasCaret = (n: number) => {
     const line = state.doc.line(n);
     return state.selection.ranges.some((r) => r.empty && r.head >= line.from && r.head <= line.to);
   };
 
-  for (const run of cachedBlankLineRuns(state)) {
+  for (const run of collectBlankLineRuns(state, from, to)) {
     // Blank lines at the top of the document separate nothing.
     if (run.from === 1) continue;
     const separator = hasCaret(run.from) ? run.from + 1 : run.from;
@@ -180,28 +186,6 @@ function collectBlankLineDecorations(state: EditorState): PendingDecoration[] {
   }
 
   return out;
-}
-
-/**
- * Last set of blank-line runs, keyed on the exact doc and tree it came from.
- *
- * buildDecorations re-runs on every transaction, selection-only ones
- * included — so arrow keys and clicks rebuilt this even though the runs
- * depend on neither. Both identities are unchanged by a selection move, so
- * those transactions reuse the previous runs outright and only redo the
- * cheap caret-dependent pass above (whether the caret is on a separator
- * decides which line collapses, so that part must not be cached).
- */
-let blankLineCache: { doc: EditorState["doc"]; tree: unknown; runs: BlankLineRun[] } | null = null;
-
-function cachedBlankLineRuns(state: EditorState): BlankLineRun[] {
-  const tree = syntaxTree(state);
-  if (blankLineCache && blankLineCache.doc === state.doc && blankLineCache.tree === tree) {
-    return blankLineCache.runs;
-  }
-  const runs = collectBlankLineRuns(state);
-  blankLineCache = { doc: state.doc, tree, runs };
-  return runs;
 }
 
 /**
@@ -232,7 +216,10 @@ function collectPendingHardBreaks(state: EditorState): PendingDecoration[] {
   return out;
 }
 
-function buildDecorations(state: EditorState): DecorationSet {
+/** Everything the live preview draws within [from, to]: exactly the
+ *  decorations a whole-document pass would produce there (see inRegion). Regions are cut at top-level block
+ *  boundaries (see dirtyRegions), so nothing is lost at the edges. */
+function decorationsIn(state: EditorState, from: number, to: number): PendingDecoration[] {
   const pending: PendingDecoration[] = [];
   // Ranges smart typography (applied in a separate pass below) must never
   // touch: code, frontmatter, and link targets aren't prose.
@@ -243,6 +230,8 @@ function buildDecorations(state: EditorState): DecorationSet {
   };
 
   syntaxTree(state).iterate({
+    from,
+    to,
     enter: (node) => {
       const type = node.type.name;
 
@@ -304,7 +293,7 @@ function buildDecorations(state: EditorState): DecorationSet {
         pending.push({
           from: node.from,
           to: node.to,
-          deco: Decoration.replace({ widget: new TableWidget(source, node.from, node.to), block: true }),
+          deco: Decoration.replace({ widget: new TableWidget(source), block: true }),
         });
         return false;
       }
@@ -390,7 +379,7 @@ function buildDecorations(state: EditorState): DecorationSet {
         pending.push({
           from: node.from,
           to: node.to,
-          deco: Decoration.mark({ class: "cm-mkLink", attributes: { "data-href": href, title: "⌘-click to open" } }),
+          deco: Decoration.mark({ class: "cm-mkLink", attributes: { "data-href": href, title: `${modClickLabel} to open` } }),
         });
         return;
       }
@@ -406,7 +395,7 @@ function buildDecorations(state: EditorState): DecorationSet {
           to: node.to,
           deco: Decoration.mark({
             class: "cm-mkLink",
-            attributes: href ? { "data-href": href, title: "⌘-click to open" } : undefined,
+            attributes: href ? { "data-href": href, title: `${modClickLabel} to open` } : undefined,
           }),
         });
         return;
@@ -444,21 +433,185 @@ function buildDecorations(state: EditorState): DecorationSet {
   for (const p of pending) {
     if (p.from !== p.to) smartTextExcluded.push({ from: p.from, to: p.to });
   }
-  const pathLinks = collectPathLinkDecorations(state, smartTextExcluded);
+  const pathLinks = collectPathLinkDecorations(state, smartTextExcluded, from, to);
   smartTextExcluded.push(...pathLinks.map((p) => ({ from: p.from, to: p.to })));
   pending.push(...pathLinks);
-  pending.push(...collectSmartTypographyDecorations(state, smartTextExcluded));
-  pending.push(...collectBlankLineDecorations(state));
+  pending.push(...collectSmartTypographyDecorations(state, smartTextExcluded, from, to));
+  pending.push(...collectBlankLineDecorations(state, from, to));
 
-  pending.sort(
-    (a, b) => a.from - b.from || Number(b.isLine ?? false) - Number(a.isLine ?? false) || a.to - b.to,
+  const len = state.doc.length;
+  return pending.filter((p) => inRegion(p.from, p.to, from, to, len));
+}
+
+/** Whether a decoration belongs to the region [from, to]. A point exactly at
+ *  `to` is the next block's (a region ends where the next block starts, and
+ *  that block's line decorations sit right there), unless the region runs to
+ *  the end of the document. */
+function inRegion(f: number, t: number, from: number, to: number, len: number): boolean {
+  return f >= from && t <= to && !(f === to && t === to && to < len);
+}
+
+/* Sorted by CodeMirror itself (Decoration.set's `sort`), which knows every
+   decoration kind's side at a shared position. A hand-written order (line
+   decorations first, then by end) threw on some documents: a widget and a
+   replace starting at the same offset can need the other order. */
+/** Exported for the tests, which check the incremental result against it. */
+export function buildDecorations(state: EditorState): DecorationSet {
+  return Decoration.set(
+    decorationsIn(state, 0, state.doc.length).map((p) => p.deco.range(p.from, p.to)),
+    true,
   );
+}
 
-  const builder = new RangeSetBuilder<Decoration>();
-  for (const { from, to, deco } of pending) {
-    builder.add(from, to, deco);
+interface Block {
+  from: number;
+  to: number;
+  type: string;
+}
+
+/** The document's top-level blocks, in order. Cheap: one node per block,
+ *  nothing inside them is visited. */
+function topLevelBlocks(state: EditorState): Block[] {
+  const tree = syntaxTree(state);
+  const cached = blocksByTree.get(tree);
+  if (cached) return cached;
+  const out: Block[] = [];
+  const cursor = tree.cursor();
+  if (cursor.firstChild()) {
+    do out.push({ from: cursor.from, to: cursor.to, type: cursor.name });
+    while (cursor.nextSibling());
   }
-  return builder.finish();
+  blocksByTree.set(tree, out);
+  return out;
+}
+
+/** Each transaction's new tree is the next one's old tree: list it once. */
+const blocksByTree = new WeakMap<object, Block[]>();
+
+interface Region {
+  from: number;
+  to: number;
+}
+
+/**
+ * The parts of the new document whose decorations may differ from the old
+ * ones mapped through the change, as merged regions, or null when it's
+ * simpler to rebuild everything.
+ *
+ * A top-level block's decorations depend only on its own text and parse,
+ * plus whether a selection touches it. So a block is still right if the
+ * old tree had the same block (same type and extent once mapped) that the
+ * change didn't touch, and no selection entered or left it. Everything else
+ * is dirty: what the change touched, the lines the old and new selections
+ * are on (and the line above, where a pending hard break hides its
+ * backslash), and every block that appeared, vanished or moved in the parse
+ * — which also covers an edit that reparses far beyond itself, like opening
+ * a fenced code block. Each dirty spot grows to the blank-line gaps on both
+ * sides of its blocks, which hold the paragraph-spacing decorations that
+ * depend on those blocks: from the end of the block before to the start of
+ * the line the block after begins on.
+ */
+function dirtyRegions(tr: Transaction): Region[] | null {
+  const { state, startState, changes } = tr;
+  const spots: Region[] = [];
+
+  const oldBlocks = topLevelBlocks(startState);
+  const newBlocks = topLevelBlocks(state);
+
+  // Walk both lists in step (each is in document order): an old block the
+  // change didn't touch, mapped into the new document, either lines up with
+  // an identical new block or is dirty, and so is every new block nothing
+  // lines up with.
+  let j = 0;
+  for (const b of oldBlocks) {
+    const touched = changes.touchesRange(b.from, b.to);
+    const from = changes.mapPos(b.from, touched ? -1 : 1);
+    const to = changes.mapPos(b.to, touched ? 1 : -1);
+    while (j < newBlocks.length && newBlocks[j].from < from) spots.push(newBlocks[j++]);
+    const n = newBlocks[j];
+    if (!touched && n && n.from === from && n.to === to && n.type === b.type) j++;
+    else spots.push({ from, to });
+  }
+  while (j < newBlocks.length) spots.push(newBlocks[j++]);
+
+  changes.iterChangedRanges((_fa, _ta, fromB, toB) => spots.push({ from: fromB, to: toB }));
+
+  if (tr.docChanged || !startState.selection.eq(state.selection)) {
+    const lineSpot = (head: number, anchor: number) => {
+      const lo = state.doc.lineAt(Math.min(head, anchor));
+      const above = lo.number > 1 ? state.doc.line(lo.number - 1).from : lo.from;
+      spots.push({ from: above, to: state.doc.lineAt(Math.max(head, anchor)).to });
+    };
+    for (const r of state.selection.ranges) lineSpot(r.head, r.anchor);
+    for (const r of startState.selection.ranges) lineSpot(changes.mapPos(r.head), changes.mapPos(r.anchor));
+  }
+
+  // Grow each spot to the gaps around its blocks: from the end of the block
+  // before it to the start of the block after it.
+  const len = state.doc.length;
+  /** Index of the first new block ending at or after `pos`. */
+  const firstEndingFrom = (pos: number) => {
+    let lo = 0;
+    let hi = newBlocks.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (newBlocks[mid].to < pos) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo;
+  };
+  const regions = spots.map(({ from, to }) => {
+    const i = firstEndingFrom(from);
+    const start = i > 0 ? newBlocks[i - 1].to : 0;
+    let k = i;
+    while (k < newBlocks.length && newBlocks[k].from <= to) k++;
+    let end = k < newBlocks.length ? newBlocks[k].from : len;
+    // Up to the start of that block's line, not the block itself: a block
+    // indented by a space or two (" > ## Quote") puts its heading's line
+    // decoration before the block's own start.
+    if (end < len) end = Math.max(start, state.doc.lineAt(end).from);
+    return { from: start, to: end };
+  });
+  if (regions.length === 0) return [];
+
+  regions.sort((a, b) => a.from - b.from);
+  const merged: Region[] = [regions[0]];
+  for (const r of regions.slice(1)) {
+    const last = merged[merged.length - 1];
+    if (r.from <= last.to) last.to = Math.max(last.to, r.to);
+    else merged.push({ ...r });
+  }
+
+  const covered = merged.reduce((n, r) => n + r.to - r.from, 0);
+  return covered > len / 2 ? null : merged;
+}
+
+/** Rebuild only the regions that changed. An old decoration that straddles a
+ *  region's edge (a block the parse split or merged) widens that region, so
+ *  no stale piece of it survives next to the rebuilt part. */
+function patchDecorations(old: DecorationSet, tr: Transaction, regions: Region[]): DecorationSet {
+  let set = old.map(tr.changes);
+  for (const region of regions) {
+    let { from, to } = region;
+    set.between(from, to, (f, t) => {
+      if (f < from && t > from) from = f;
+      if (t > to && f < to) to = t;
+    });
+    const fresh = decorationsIn(tr.state, from, to).map((p) => p.deco.range(p.from, p.to));
+    const keep = (f: number, t: number) => !inRegion(f, t, from, to, tr.state.doc.length);
+    try {
+      set = set.update({ filter: keep, filterFrom: from, filterTo: to, add: fresh, sort: true });
+    } catch {
+      // RangeSet.update can refuse a merge it should accept: rarely, when a
+      // block widget (the frontmatter box) is replaced next to ranges an
+      // earlier update spilled into a second layer. Building the set from
+      // scratch out of the same ranges always works; it's just slower.
+      const kept = [];
+      for (const c = set.iter(); c.value; c.next()) if (keep(c.from, c.to)) kept.push(c.value.range(c.from, c.to));
+      set = Decoration.set([...kept, ...fresh], true);
+    }
+  }
+  return set;
 }
 
 function selectionChanged(tr: Transaction): boolean {
@@ -478,7 +631,8 @@ export const livePreviewField = StateField.define<DecorationSet>({
     // past whatever synchronously parsed on load stay as raw "##"/"**"
     // until an unrelated doc or selection change happens to trigger one.
     if (tr.docChanged || selectionChanged(tr) || syntaxTree(tr.state) !== syntaxTree(tr.startState)) {
-      return buildDecorations(tr.state);
+      const regions = dirtyRegions(tr);
+      return regions ? patchDecorations(decorations, tr, regions) : buildDecorations(tr.state);
     }
     return decorations.map(tr.changes);
   },
