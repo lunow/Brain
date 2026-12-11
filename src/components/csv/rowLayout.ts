@@ -6,6 +6,9 @@
  * keeps a prefix-sum of heights instead: estimated for every row up front
  * from character counts (cheap enough for 100k rows), then corrected with
  * real DOM measurements for the rows actually on screen.
+ *
+ * The constants are sizes at the default text size; `scale` is the Cmd +/-
+ * multiplier on top of them.
  */
 
 export const ROW_HEIGHT = 30;
@@ -24,13 +27,14 @@ export interface RowLayout {
   rowAt(y: number): number;
 }
 
-export function uniformLayout(count: number): RowLayout {
+export function uniformLayout(count: number, scale = 1): RowLayout {
+  const rowHeight = ROW_HEIGHT * scale;
   return {
     count,
-    total: count * ROW_HEIGHT,
-    top: (row) => row * ROW_HEIGHT,
-    height: () => ROW_HEIGHT,
-    rowAt: (y) => Math.max(0, Math.min(count - 1, Math.floor(y / ROW_HEIGHT))),
+    total: count * rowHeight,
+    top: (row) => row * rowHeight,
+    height: () => rowHeight,
+    rowAt: (y) => Math.max(0, Math.min(count - 1, Math.floor(y / rowHeight))),
   };
 }
 
@@ -56,8 +60,8 @@ export function variableLayout(heights: Float64Array): RowLayout {
   };
 }
 
-export function heightForLines(lines: number): number {
-  return Math.max(ROW_HEIGHT, CELL_PAD_TOP + CELL_PAD_BOTTOM + lines * LINE_HEIGHT);
+export function heightForLines(lines: number, scale = 1): number {
+  return scale * Math.max(ROW_HEIGHT, CELL_PAD_TOP + CELL_PAD_BOTTOM + lines * LINE_HEIGHT);
 }
 
 /** Lines a value takes when wrapped into `charsPerLine`, honoring its own
@@ -78,13 +82,15 @@ export function estimateLines(value: string, charsPerLine: number): number {
 /**
  * Estimated wrapped height of every row, in display order. `getRow` returns
  * the cells of the row shown at a display index; `contentWidths` are the
- * columns' widths minus cell padding.
+ * columns' widths minus cell padding. Those and `charWidth` are at the
+ * default text size; `scale` applies to the resulting heights.
  */
 export function estimateRowHeights(
   count: number,
   getRow: (displayRow: number) => readonly string[],
   contentWidths: number[],
   charWidth: number,
+  scale = 1,
 ): Float64Array {
   const charsPerLine = contentWidths.map((w) => Math.max(1, Math.floor(w / charWidth)));
   const heights = new Float64Array(count);
@@ -97,7 +103,7 @@ export function estimateRowHeights(
       const n = estimateLines(v, charsPerLine[c]);
       if (n > lines) lines = n;
     }
-    heights[r] = heightForLines(lines);
+    heights[r] = heightForLines(lines, scale);
   }
   return heights;
 }

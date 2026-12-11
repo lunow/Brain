@@ -10,9 +10,9 @@ import { useFileOperations } from "./useFileOperations";
  * Ideate/Explore/Write/Review), Cmd+Shift+1/2/3/4 (width presets: Narrow/Width/Full/Page), Cmd+D/Shift+Cmd+D (toggle Workspaces/
  * Content columns), Cmd+J (toggle right sidebar, in the modes that have one), Shift+Cmd+F (toggle fullscreen),
  * Shift+Cmd+B (toggle custom background/contrast colors), Cmd+Comma (Settings),
- * Escape (exit fullscreen), Cmd+Plus/Minus/0 (app font scale — deliberately NOT
+ * Escape (exit fullscreen), Cmd+Plus/Minus/0 (document text size — deliberately NOT
  * the WKWebView's own pinch/Cmd-zoom, which would zoom UI chrome and prose
- * together at a fixed native step; this scales the app's own rem tokens),
+ * together at a fixed native step; this resizes only the open document),
  * Ctrl+Alt+Left/Right (back/forward through the files opened), Enter with
  * nothing focused (into the open markdown file, at its end).
  */

@@ -1,12 +1,12 @@
 import { useEffect } from "react";
 import { useUiStore } from "@/stores/ui";
 
-/** Reflects the fontScale setting onto the root --app-font-scale custom
- *  property that every rem-based type token scales from. */
+/** Reflects the fontScale setting onto the root --editor-font-scale custom
+ *  property that the editor's type sizes scale from. */
 export function useApplyFontScale() {
   const fontScale = useUiStore((s) => s.fontScale);
 
   useEffect(() => {
-    document.documentElement.style.setProperty("--app-font-scale", String(fontScale));
+    document.documentElement.style.setProperty("--editor-font-scale", String(fontScale));
   }, [fontScale]);
 }

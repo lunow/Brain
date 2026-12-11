@@ -76,8 +76,8 @@
    collapses to nothing, and the first blank line of a run carries a gap
    sized like paragraph spacing instead. Tight is the gap inside a run of
    paragraphs; loose closes off the last paragraph before a heading, a
-   list, or the end of the document. Both are rem-based so they track the
-   app's font-scale. The caret never rests on these lines (paragraphs.ts).
+   list, or the end of the document. Both scale with the editor's
+   text size. The caret never rests on these lines (paragraphs.ts).
 
    .cm-content is for specificity, as with the heading rules below. */
 .cm-content .cm-mkBlank {
@@ -88,11 +88,11 @@
 }
 
 .cm-content .cm-mkGapTight {
-  height: 0.875rem;
+  height: calc(0.875rem * var(--editor-font-scale));
 }
 
 .cm-content .cm-mkGapLoose {
-  height: 1.5rem;
+  height: calc(1.5rem * var(--editor-font-scale));
 }
 
 /* Law of proximity: a heading belongs to the text BELOW it, so the space
@@ -104,25 +104,25 @@
    own line is what tips the balance: it only ever adds to the space above,
    so the ratio is gap + padding above against gap alone below.
 
-   Scaled by level — an h1 wants a bigger run-up than an h4 — and in rem so
-   it tracks the app's font-scale setting (Cmd +/-) like everything else.
+   Scaled by level — an h1 wants a bigger run-up than an h4 — and with
+   the editor's text size (Cmd +/-).
 
    .cm-content is here only to win specificity: the theme in
    extensions/theme.ts sets `.cm-line { padding: 0 }`, which CodeMirror
    emits as a two-class selector. */
 .cm-content .cm-mkHeadingLine1 {
-  padding-top: 2rem;
+  padding-top: calc(2rem * var(--editor-font-scale));
 }
 .cm-content .cm-mkHeadingLine2 {
-  padding-top: 1.5rem;
+  padding-top: calc(1.5rem * var(--editor-font-scale));
 }
 .cm-content .cm-mkHeadingLine3 {
-  padding-top: 1.125rem;
+  padding-top: calc(1.125rem * var(--editor-font-scale));
 }
 .cm-content .cm-mkHeadingLine4,
 .cm-content .cm-mkHeadingLine5,
 .cm-content .cm-mkHeadingLine6 {
-  padding-top: 0.75rem;
+  padding-top: calc(0.75rem * var(--editor-font-scale));
 }
 
 /* A document that opens on a heading has no preceding block to separate

@@ -10,6 +10,7 @@ import {
 } from "react";
 import { CsvModel, parseClipboardBlock, type SortDirection } from "@/lib/csv";
 import { ContextMenu, type ContextMenuEntry } from "@/components/common/ContextMenu";
+import { useUiStore } from "@/stores/ui";
 import { useCsvPrefs } from "./csvPrefs";
 import { RowSheet } from "./RowSheet";
 import { loadScrollPosition, saveScrollPosition } from "@/lib/scrollPositions";
@@ -24,7 +25,7 @@ import {
 } from "./rowLayout";
 import styles from "./CsvTable.module.css";
 
-/* Geometry. Rows are a fixed height unless word wrap is on — see
+/* Geometry, at the default text size. Rows are a fixed height unless word wrap is on — see
    rowLayout.ts for how variable heights stay fast. */
 const HEADER_HEIGHT = 34;
 const OVERSCAN_ROWS = 8;
@@ -132,12 +133,18 @@ export function CsvTable({ path, model, version, onChange }: CsvTableProps) {
   const [viewport, setViewport] = useState({ top: 0, left: 0, width: 0, height: 0 });
   const [cursor, setCursor] = useState<Cursor>({ row: 0, col: 0 });
   const [edit, setEdit] = useState<EditState | null>(null);
+  /** At the default text size; colOffsets applies the scale. */
   const [widths, setWidths] = useState<number[]>([]);
   const [focused, setFocused] = useState(false);
   /** Display row open in the ⌘↵ row sheet, if any. */
   const [sheetRow, setSheetRow] = useState<number | null>(null);
   const wrap = useCsvPrefs((s) => s.wrap);
   const toggleWrap = useCsvPrefs((s) => s.toggleWrap);
+
+  // Cmd +/- text size. The whole table grows with it, columns included.
+  const scale = useUiStore((s) => s.fontScale);
+  const headerHeight = Math.round(HEADER_HEIGHT * scale);
+  const rowHeight = ROW_HEIGHT * scale;
 
   const rowCount = model.rowCount;
   const colCount = model.columnCount;
@@ -164,13 +171,16 @@ export function CsvTable({ path, model, version, onChange }: CsvTableProps) {
 
   const numeric = useMemo(() => numericColumns(model), [model, colCount]);
 
-  const gutterWidth = useMemo(() => Math.max(44, String(rowCount).length * 8 + 24), [rowCount]);
+  const gutterWidth = useMemo(
+    () => Math.round(Math.max(44, String(rowCount).length * 8 + 24) * scale),
+    [rowCount, scale],
+  );
 
   const colOffsets = useMemo(() => {
     const offsets = [0];
-    for (let c = 0; c < colCount; c++) offsets.push(offsets[c] + (widths[c] ?? 120));
+    for (let c = 0; c < colCount; c++) offsets.push(offsets[c] + Math.round((widths[c] ?? 120) * scale));
     return offsets;
-  }, [widths, colCount]);
+  }, [widths, colCount, scale]);
   const totalWidth = gutterWidth + colOffsets[colCount];
 
   /* --- Row layout --------------------------------------------------- */
@@ -182,10 +192,10 @@ export function CsvTable({ path, model, version, onChange }: CsvTableProps) {
   // changes what's at an index (edits, sorting, widths) starts them over.
   const estimates = useMemo(() => {
     if (!wrap) return null;
-    const contentWidths = colOffsets.slice(1).map((end, c) => end - colOffsets[c] - 2 * CELL_PAD_X - 1);
-    return estimateRowHeights(rowCount, (r) => model.rows[model.modelIndex(r)], contentWidths, fonts.charWidth);
+    const contentWidths = colOffsets.slice(1).map((end, c) => (end - colOffsets[c] - 1) / scale - 2 * CELL_PAD_X);
+    return estimateRowHeights(rowCount, (r) => model.rows[model.modelIndex(r)], contentWidths, fonts.charWidth, scale);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [wrap, model, version, sortKey, rowCount, colOffsets, fonts]);
+  }, [wrap, model, version, sortKey, rowCount, colOffsets, fonts, scale]);
   // Measurements belong to the estimates they refine; new estimates start
   // from none without a reset render.
   const [measuredState, setMeasuredState] = useState<{ source: Float64Array | null; map: Map<number, number> }>(
@@ -194,14 +204,14 @@ export function CsvTable({ path, model, version, onChange }: CsvTableProps) {
   const measured = measuredState.source === estimates ? measuredState.map : EMPTY_MEASURED;
 
   const layout: RowLayout = useMemo(() => {
-    if (!estimates) return uniformLayout(rowCount);
+    if (!estimates) return uniformLayout(rowCount, scale);
     if (measured.size === 0) return variableLayout(estimates);
     const heights = estimates.slice();
     for (const [r, h] of measured) if (r < heights.length) heights[r] = h;
     return variableLayout(heights);
-  }, [estimates, measured, rowCount]);
+  }, [estimates, measured, rowCount, scale]);
 
-  const totalHeight = HEADER_HEIGHT + layout.total;
+  const totalHeight = headerHeight + layout.total;
 
   // Keep the cursor inside the table after rows/columns disappear (deletes,
   // undo, a reload from disk).
@@ -266,6 +276,24 @@ export function CsvTable({ path, model, version, onChange }: CsvTableProps) {
     if (wrap) anchor.current = { row, offset };
   });
 
+  // A new text size keeps the row at the top of the view where it is. Uses
+  // the last known scroll position rather than the element's, which the
+  // browser may already have clamped to a shorter table.
+  const drawn = useRef({ scale, layout });
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    const before = drawn.current;
+    drawn.current = { scale, layout };
+    if (!el || before.scale === scale) return;
+    const ratio = scale / before.scale;
+    const row = before.layout.rowAt(viewport.top);
+    const offset = (viewport.top - before.layout.top(row)) * ratio;
+    el.scrollTop = layout.top(row) + offset;
+    el.scrollLeft = viewport.left * ratio;
+    if (wrap) anchor.current = { row, offset };
+    setViewport({ top: el.scrollTop, left: el.scrollLeft, width: el.clientWidth, height: el.clientHeight });
+  });
+
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
@@ -308,7 +336,7 @@ export function CsvTable({ path, model, version, onChange }: CsvTableProps) {
       for (const text of rowEl.querySelectorAll<HTMLElement>("[data-cell-text]")) {
         if (text.offsetHeight > content) content = text.offsetHeight;
       }
-      const h = Math.max(ROW_HEIGHT, content + CELL_PAD_TOP + CELL_PAD_BOTTOM);
+      const h = Math.max(rowHeight, content + (CELL_PAD_TOP + CELL_PAD_BOTTOM) * scale);
       if (Math.abs(h - layout.height(r)) > 0.5) {
         next ??= new Map(measured);
         next.set(r, h);
@@ -353,7 +381,7 @@ export function CsvTable({ path, model, version, onChange }: CsvTableProps) {
       if (target.row >= 0) {
         const top = layout.top(target.row);
         const bottom = top + layout.height(target.row);
-        const viewHeight = el.clientHeight - HEADER_HEIGHT;
+        const viewHeight = el.clientHeight - headerHeight;
         if (top < el.scrollTop) el.scrollTop = top;
         else if (bottom > el.scrollTop + viewHeight) el.scrollTop = Math.min(top, bottom - viewHeight);
       }
@@ -363,7 +391,7 @@ export function CsvTable({ path, model, version, onChange }: CsvTableProps) {
       if (left < el.scrollLeft) el.scrollLeft = left;
       else if (right > el.scrollLeft + viewWidth) el.scrollLeft = Math.min(left, right - viewWidth);
     },
-    [colOffsets, gutterWidth, layout],
+    [colOffsets, gutterWidth, headerHeight, layout],
   );
 
   const moveTo = useCallback(
@@ -478,9 +506,9 @@ export function CsvTable({ path, model, version, onChange }: CsvTableProps) {
     if (e.nativeEvent.isComposing) return;
     const mod = e.metaKey || e.ctrlKey;
     const { row, col } = cursor;
-    const viewHeight = (scrollRef.current?.clientHeight ?? 300) - HEADER_HEIGHT;
+    const viewHeight = (scrollRef.current?.clientHeight ?? 300) - headerHeight;
     const pageFrom = (r: number, dir: 1 | -1) =>
-      layout.rowAt(layout.top(Math.max(0, r)) + dir * Math.max(ROW_HEIGHT, viewHeight - ROW_HEIGHT));
+      layout.rowAt(layout.top(Math.max(0, r)) + dir * Math.max(rowHeight, viewHeight - rowHeight));
     const handled = () => {
       e.preventDefault();
       e.stopPropagation();
@@ -628,10 +656,10 @@ export function CsvTable({ path, model, version, onChange }: CsvTableProps) {
   const onResize = useCallback((col: number, width: number) => {
     setWidths((prev) => {
       const next = prev.slice();
-      next[col] = Math.max(MIN_COL_WIDTH, Math.round(width));
+      next[col] = Math.max(MIN_COL_WIDTH, Math.round(width / scale));
       return next;
     });
-  }, []);
+  }, [scale]);
 
   /* --- Row sheet --------------------------------------------------- */
 
@@ -695,6 +723,7 @@ export function CsvTable({ path, model, version, onChange }: CsvTableProps) {
       className={styles.root}
       data-focused={focused || edit !== null}
       data-wrap={wrap}
+      style={{ "--csv-scale": scale } as CSSProperties}
       onFocus={() => setFocused(true)}
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocused(false);
@@ -728,7 +757,7 @@ export function CsvTable({ path, model, version, onChange }: CsvTableProps) {
       <ContextMenu items={menuItems}>
         <div ref={scrollRef} className={styles.scroller}>
           <div className={styles.sizer} style={sizerStyle}>
-            <div className={styles.header} style={{ width: totalWidth, height: HEADER_HEIGHT }}>
+            <div className={styles.header} style={{ width: totalWidth, height: headerHeight }}>
               <div className={styles.corner} style={{ width: gutterWidth }} />
               {visibleCols.map((c) => (
                 <HeaderCell
@@ -752,7 +781,7 @@ export function CsvTable({ path, model, version, onChange }: CsvTableProps) {
                   left={gutterWidth + colOffsets[edit.col]}
                   top={0}
                   width={colOffsets[edit.col + 1] - colOffsets[edit.col]}
-                  height={HEADER_HEIGHT}
+                  height={headerHeight}
                   onChange={(value) => setEdit({ ...edit, value })}
                   onCommit={commitEdit}
                   onCancel={cancelEdit}
@@ -766,7 +795,7 @@ export function CsvTable({ path, model, version, onChange }: CsvTableProps) {
                 model={model}
                 version={version}
                 sortKey={sortKey}
-                top={HEADER_HEIGHT + layout.top(r)}
+                top={headerHeight + layout.top(r)}
                 height={layout.height(r)}
                 wrap={wrap}
                 cols={visibleCols}
@@ -782,7 +811,7 @@ export function CsvTable({ path, model, version, onChange }: CsvTableProps) {
               <CellEditor
                 state={edit}
                 left={gutterWidth + colOffsets[edit.col]}
-                top={HEADER_HEIGHT + layout.top(edit.row)}
+                top={headerHeight + layout.top(edit.row)}
                 width={colOffsets[edit.col + 1] - colOffsets[edit.col]}
                 height={layout.height(edit.row)}
                 onChange={(value) => setEdit({ ...edit, value })}
@@ -792,7 +821,7 @@ export function CsvTable({ path, model, version, onChange }: CsvTableProps) {
             )}
           </div>
           {rowCount === 0 && (
-            <div className={styles.emptyHint} style={{ left: gutterWidth, top: HEADER_HEIGHT }}>
+            <div className={styles.emptyHint} style={{ left: gutterWidth, top: headerHeight }}>
               No rows yet — press ⌥↓ to add one.
             </div>
           )}

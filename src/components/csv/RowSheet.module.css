@@ -94,10 +94,10 @@
 
 .key {
   /* Lines up with the first line of the value next to it. */
-  padding-top: 7px;
-  font-size: var(--type-ui-caption);
+  padding-top: calc(7px * var(--csv-scale));
+  font-size: calc(var(--type-ui-caption) * var(--csv-scale));
   font-weight: 600;
-  line-height: 18px;
+  line-height: calc(18px * var(--csv-scale));
   color: var(--text-secondary);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -112,13 +112,13 @@
 .value {
   display: block;
   width: 100%;
-  min-height: 32px;
+  min-height: calc(32px * var(--csv-scale));
   box-sizing: border-box;
   margin: 0;
-  padding: 7px 8px;
+  padding: calc(7px * var(--csv-scale)) calc(8px * var(--csv-scale));
   font: inherit;
-  font-size: 13px;
-  line-height: 18px;
+  font-size: calc(13px * var(--csv-scale));
+  line-height: calc(18px * var(--csv-scale));
   color: var(--text-primary);
   background: transparent;
   border: 0;

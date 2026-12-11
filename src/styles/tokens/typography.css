@@ -3,15 +3,17 @@
  * System faces only (SF Pro / New York / SF Mono via generic keywords) —
  * zero network cost, zero layout shift, already ship on every Mac.
  *
- * Sizing is rem-based throughout so it responds to the app's own font-scale
- * setting (Cmd+Plus/Minus, see useGlobalShortcuts) and to a user's OS
- * accessibility text-size preference — see --app-font-scale below.
+ * Sizing is rem-based throughout so it responds to a user's OS accessibility
+ * text-size preference. The app's own text-size setting (Cmd+Plus/Minus, see
+ * useGlobalShortcuts) scales the document only, never the UI around it — see
+ * --editor-font-scale below.
  */
 
 :root {
-  /* One user-adjustable multiplier, applied via html { font-size } in
-     typography.css. Every rem value in the app scales from this. */
-  --app-font-scale: 1;
+  /* One user-adjustable multiplier, set by useApplyFontScale. The editor's
+     type sizes and spacing scale from this; --type-ui-* don't. (The CSV table
+     takes the same setting through its own --csv-scale.) */
+  --editor-font-scale: 1;
 
   /* --- Font stacks. Emoji fallback appended everywhere so emoji in
      running text never blow out the line box. --- */
@@ -34,14 +36,14 @@
      size (smaller x-height, narrower advances), so the reading size is
      nudged a half-step up from the 17px macOS anchor to land at the same
      optical size. Headings scale with it. */
-  --type-editor-body: 1.125rem; /* 18px */
-  --type-editor-h1: 1.8125rem; /* 29px */
-  --type-editor-h2: 1.5rem; /* 24px */
-  --type-editor-h3: 1.25rem; /* 20px */
-  --type-editor-h4: 1.125rem; /* 18px, weight-differentiated from body */
-  --type-editor-h5: 1.125rem;
-  --type-editor-h6: 1.125rem;
-  --type-editor-code: 0.9375rem; /* 15px, fenced code blocks */
+  --type-editor-body: calc(1.125rem * var(--editor-font-scale)); /* 18px */
+  --type-editor-h1: calc(1.8125rem * var(--editor-font-scale)); /* 29px */
+  --type-editor-h2: calc(1.5rem * var(--editor-font-scale)); /* 24px */
+  --type-editor-h3: calc(1.25rem * var(--editor-font-scale)); /* 20px */
+  --type-editor-h4: calc(1.125rem * var(--editor-font-scale)); /* 18px, weight-differentiated from body */
+  --type-editor-h5: calc(1.125rem * var(--editor-font-scale));
+  --type-editor-h6: calc(1.125rem * var(--editor-font-scale));
+  --type-editor-code: calc(0.9375rem * var(--editor-font-scale)); /* 15px, fenced code blocks */
 
   --type-ui-label: 0.9375rem; /* 15px — primary UI chrome text */
   --type-ui-caption: 0.75rem; /* 12px — secondary/muted UI text */
@@ -65,7 +67,7 @@
      and "Full" are the app's existing width-preset buttons (an explicit
      product requirement, distinct from this "wide" concept) — Full stays
      genuinely uncapped, edge-to-edge, not tied to a 78ch "wide" tier. --- */
-  --measure-narrow: 58ch;
+  --measure-narrow: calc(58ch * var(--editor-font-scale));
   /* Fixed rather than ch-based. reset.css sets box-sizing: border-box
      globally, so this caps the visible sheet's full width, padding
      included: 1000px of page, ~904px of text at --page-padding-x.

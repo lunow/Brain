@@ -5,13 +5,6 @@
  * enhancement.
  */
 
-/* Root rem base: every rem value in the app scales from this, so the
-   app's own font-scale setting (Cmd+Plus/Minus/0) can resize everything
-   proportionally without touching individual component styles. */
-html {
-  font-size: calc(100% * var(--app-font-scale));
-}
-
 body {
   font-family: var(--font-sans);
   font-size: var(--type-ui-label);

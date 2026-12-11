@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { CsvModel } from "@/lib/csv";
+import { useUiStore } from "@/stores/ui";
 import styles from "./RowSheet.module.css";
 
 interface RowSheetProps {
@@ -214,12 +215,13 @@ interface AutoTextareaProps {
 function AutoTextarea({ id, ref, value, onChange, onFocus, onBlur, onKeyDown }: AutoTextareaProps) {
   const own = useRef<HTMLTextAreaElement | null>(null);
   const pointerFocus = useRef(false);
+  const scale = useUiStore((s) => s.fontScale);
   useLayoutEffect(() => {
     const el = own.current;
     if (!el) return;
     el.style.height = "0px";
     el.style.height = `${el.scrollHeight}px`;
-  }, [value]);
+  }, [value, scale]);
   return (
     <textarea
       id={id}

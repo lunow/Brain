@@ -127,9 +127,9 @@ interface UiState {
   openSettings: () => void;
   closeSettings: () => void;
 
-  /** App-level text-size setting (Cmd+Plus/Minus/0), distinct from WKWebView's
-   *  own pinch/Cmd zoom — drives --app-font-scale, which every rem value in
-   *  the app scales from. */
+  /** Text size of the open document, markdown or CSV (Cmd+Plus/Minus/0),
+   *  distinct from WKWebView's own pinch/Cmd zoom. Drives --editor-font-scale
+   *  and the CSV table's geometry; the UI around the document stays put. */
   fontScale: number;
   incrementFontScale: () => void;
   decrementFontScale: () => void;

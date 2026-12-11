@@ -10,6 +10,14 @@ describe("rowLayout", () => {
     expect(l.rowAt(1e9)).toBe(9);
   });
 
+  it("scales with the text size", () => {
+    const l = uniformLayout(10, 1.5);
+    expect(l.total).toBe(10 * ROW_HEIGHT * 1.5);
+    expect(l.rowAt(3 * ROW_HEIGHT * 1.5 + 1)).toBe(3);
+    const h = estimateRowHeights(2, (r) => [["a"], ["x".repeat(30)]][r], [100], 10, 1.5);
+    expect(Array.from(h)).toEqual([ROW_HEIGHT * 1.5, heightForLines(3) * 1.5]);
+  });
+
   it("variable layout finds rows by offset", () => {
     const l = variableLayout(new Float64Array([30, 66, 30]));
     expect(l.total).toBe(126);
