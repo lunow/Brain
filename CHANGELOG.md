@@ -5,6 +5,45 @@ versioning scheme. The version fields in `package.json`, `Cargo.toml`, and
 `tauri.conf.json` store it as `N.0.0` for tooling compatibility, but every
 release is referred to as "Version N".
 
+## Version 12
+
+**Getting around**
+
+- Brain remembers where you were in every file, CSV tables included, and
+  opens long documents there without jumping.
+- `⌃⌥←` and `⌃⌥→` go back and forward through the files you opened.
+- Enter with nothing focused, or on the open file's row in the file list,
+  puts the cursor at the end of the text.
+- The file column shows the name of the selected workspace.
+- A new file goes straight into renaming.
+
+**Writing**
+
+- Typing in long documents is much faster.
+- You can leave as many empty lines as you like. Only the one between two
+  paragraphs is still shown as paragraph spacing.
+- `⌃⌥↑` selects the word, sentence, paragraph and then the whole document,
+  `⌃⌥↓` goes back a step.
+- Punctuation stays on the line of the word it belongs to.
+- Selected text has a soft gray tint instead of the system blue.
+
+**Text size and width**
+
+- `⌘+`, `⌘-` and `⌘0` resize only the document. The columns and toolbar
+  around it keep their size.
+- They now work in CSV tables too, and scale rows and columns with the
+  text.
+- The width shortcuts `⇧⌘1` to `⇧⌘4` work on every keyboard layout. A4 is
+  now called Page.
+
+**Fixes**
+
+- Files open and save without a network connection.
+- Editing a table cell always writes to the right place, even if the
+  table has moved in the meantime.
+- Linux: the app no longer looks squashed in half of the screen, reading
+  files no longer holds up typing, and "Reveal in File Manager" works.
+
 ## Version 11
 
 **CSV tables**
