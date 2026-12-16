@@ -4,12 +4,21 @@
   color: var(--text-tertiary);
 }
 
+/* Block widgets (frontmatter, code, diagrams, tables) must never have a
+   vertical margin on their outermost element. CodeMirror adds up the
+   elements' border boxes to know where each line is, so a margin goes
+   uncounted and every click below the widget lands too far down the
+   document, further off with each widget above. Space around a widget is
+   padding or a transparent border instead. */
+.cm-mkFrontmatterContainer {
+  padding-bottom: 1.2em;
+}
+
 /* Frontmatter as a technical spec sheet: full measure, a silver 1px grid
    (gray-300 flips to a dim gray in dark mode), and values that wrap and
    keep their own line breaks (list items arrive one per line). */
 .cm-mkFrontmatterTable {
   width: 100%;
-  margin: 0 0 1.5em;
   border-collapse: collapse;
   table-layout: auto;
   font-family: var(--font-mono);
@@ -210,11 +219,12 @@
 
 .cm-mkCodeBlockContainer {
   max-width: 100%;
-  margin: 1em 0;
+  padding: 1em 0;
 }
 
 .cm-mkCodeBlockFallback,
 .cm-mkCodeBlockContainer :is(pre, .shiki) {
+  margin: 0;
   font-family: var(--font-mono);
   font-size: var(--type-editor-code);
   line-height: var(--leading-code);
@@ -243,8 +253,7 @@
 .cm-mkMermaid {
   display: flex;
   justify-content: center;
-  margin: 1em 0;
-  padding: var(--space-4);
+  padding: calc(1em + var(--space-4)) var(--space-4);
 }
 
 .cm-mkMermaid svg {
@@ -274,13 +283,18 @@
   width: max-content;
   max-width: calc((100cqw + 100%) / 2);
   box-sizing: border-box;
-  margin: 1em 0;
+  /* The space above and below, as a border because a margin would put clicks
+     below the table on the wrong line (see .cm-mkFrontmatterContainer), and
+     padding would push the horizontal scrollbar away from the table. */
+  border: solid transparent;
+  border-width: 1em 0;
+  background-clip: padding-box;
   overflow-x: auto;
   /* The breakout can extend past .widthContainer's own box into the silver
      canvas around it (Narrow/Width) — without its own background the table
      would pick up the canvas color under that overhang instead of staying
      a solid white sheet. */
-  background: var(--bg-panel);
+  background-color: var(--bg-panel);
 }
 
 /* On paper a table can't hang off the sheet: A4 keeps it inside the text

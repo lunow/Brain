@@ -67,7 +67,11 @@ export class FrontmatterWidget extends WidgetType {
   }
 
   toDOM() {
-    const table = document.createElement("table");
+    // Carries the space below the table: as a margin on the table itself,
+    // CodeMirror wouldn't count it (see editor.css).
+    const container = document.createElement("div");
+    container.className = "cm-mkFrontmatterContainer";
+    const table = container.appendChild(document.createElement("table"));
     table.className = "cm-mkFrontmatterTable";
     const body = table.createTBody();
 
@@ -80,7 +84,7 @@ export class FrontmatterWidget extends WidgetType {
       row.insertCell().textContent = value;
     }
 
-    return table;
+    return container;
   }
 
   // Let CM6 place the caret on click, which swaps the table for its source.

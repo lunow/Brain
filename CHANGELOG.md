@@ -5,6 +5,13 @@ versioning scheme. The version fields in `package.json`, `Cargo.toml`, and
 `tauri.conf.json` store it as `N.0.0` for tooling compatibility, but every
 release is referred to as "Version N".
 
+## Unreleased
+
+**Fixes**
+
+- Clicking and selecting text below a table, code block or diagram lands
+  where you click. Each one above used to push the cursor further off.
+
 ## Version 12
 
 **Getting around**
