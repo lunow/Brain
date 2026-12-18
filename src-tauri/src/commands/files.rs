@@ -1,7 +1,9 @@
 use super::ignore::is_ignored_dir;
 use serde::Serialize;
 use std::fs;
-use std::path::Path;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::UNIX_EPOCH;
 
 #[tauri::command(async)]
@@ -9,34 +11,44 @@ pub fn read_file(path: String) -> Result<String, String> {
     fs::read_to_string(&path).map_err(|e| e.to_string())
 }
 
-/// Writes via a sibling temp file + rename so a crash or power loss mid-write
-/// never leaves the target file truncated or partially written.
-#[tauri::command(async)]
-pub fn write_file(path: String, content: String) -> Result<(), String> {
-    let target = Path::new(&path);
-    let file_name = target
-        .file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or("file");
-    let tmp_path = target.with_file_name(format!(".{file_name}.write-tmp-{}", std::process::id()));
+/// Replaces `path`'s content so that at every moment, crash and power loss
+/// included, the file holds either all of the old content or all of the new:
+/// written to a sibling temp file, forced to disk, then renamed over the
+/// target. Writes through a symlink rather than replacing it, and keeps the
+/// file's permissions.
+fn write_atomically(path: &str, data: &[u8]) -> Result<(), String> {
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
 
-    fs::write(&tmp_path, content.as_bytes()).map_err(|e| e.to_string())?;
-    fs::rename(&tmp_path, target).map_err(|e| e.to_string())
+    let target = fs::canonicalize(path).unwrap_or_else(|_| PathBuf::from(path));
+    let file_name = target.file_name().and_then(|n| n.to_str()).unwrap_or("file");
+    // Unique per write: two at once must not share a temp file.
+    let n = COUNTER.fetch_add(1, Ordering::Relaxed);
+    let tmp_path = target.with_file_name(format!(".{file_name}.write-tmp-{}-{n}", std::process::id()));
+
+    let write = || -> std::io::Result<()> {
+        let mut file = fs::File::create(&tmp_path)?;
+        file.write_all(data)?;
+        if let Ok(metadata) = fs::metadata(&target) {
+            file.set_permissions(metadata.permissions())?;
+        }
+        file.sync_all()?;
+        fs::rename(&tmp_path, &target)
+    };
+    write().map_err(|e| {
+        let _ = fs::remove_file(&tmp_path);
+        e.to_string()
+    })
 }
 
-/// Writes arbitrary bytes (e.g. an exported PDF) via the same
-/// temp-file-then-rename pattern as `write_file`.
+#[tauri::command(async)]
+pub fn write_file(path: String, content: String) -> Result<(), String> {
+    write_atomically(&path, content.as_bytes())
+}
+
+/// Writes arbitrary bytes (e.g. an exported PDF).
 #[tauri::command(async)]
 pub fn write_binary_file(path: String, data: Vec<u8>) -> Result<(), String> {
-    let target = Path::new(&path);
-    let file_name = target
-        .file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or("file");
-    let tmp_path = target.with_file_name(format!(".{file_name}.write-tmp-{}", std::process::id()));
-
-    fs::write(&tmp_path, &data).map_err(|e| e.to_string())?;
-    fs::rename(&tmp_path, target).map_err(|e| e.to_string())
+    write_atomically(&path, &data)
 }
 
 #[derive(Serialize)]
@@ -162,7 +174,6 @@ fn build_preview(content: &str) -> String {
 mod tests {
     use super::*;
     use std::fs::{self as stdfs, File};
-    use std::io::Write;
 
     fn temp_dir(name: &str) -> std::path::PathBuf {
         let dir = std::env::temp_dir().join(format!("write-files-test-{name}-{}", std::process::id()));
@@ -261,6 +272,35 @@ mod tests {
         names.sort();
         assert_eq!(names, vec!["nested.md", "top.md"]);
 
+        stdfs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn write_file_replaces_content_and_leaves_no_temp_file() {
+        let dir = temp_dir("write");
+        let path = dir.join("note.md");
+        stdfs::write(&path, "old").unwrap();
+        write_file(path.to_string_lossy().to_string(), "new".into()).unwrap();
+        assert_eq!(stdfs::read_to_string(&path).unwrap(), "new");
+        assert_eq!(stdfs::read_dir(&dir).unwrap().count(), 1);
+        assert!(write_file(dir.join("gone/note.md").to_string_lossy().to_string(), "x".into()).is_err());
+        stdfs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn write_file_keeps_symlinks_and_permissions() {
+        use std::os::unix::fs::{symlink, PermissionsExt};
+        let dir = temp_dir("write-symlink");
+        let real = dir.join("real.md");
+        let link = dir.join("link.md");
+        stdfs::write(&real, "old").unwrap();
+        stdfs::set_permissions(&real, stdfs::Permissions::from_mode(0o640)).unwrap();
+        symlink(&real, &link).unwrap();
+        write_file(link.to_string_lossy().to_string(), "new".into()).unwrap();
+        assert!(stdfs::symlink_metadata(&link).unwrap().file_type().is_symlink());
+        assert_eq!(stdfs::read_to_string(&real).unwrap(), "new");
+        assert_eq!(stdfs::metadata(&real).unwrap().permissions().mode() & 0o777, 0o640);
         stdfs::remove_dir_all(&dir).unwrap();
     }
 }

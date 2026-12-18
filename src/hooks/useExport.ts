@@ -1,4 +1,5 @@
 import type { ExportKind } from "@/components/editor/ExportMenu";
+import { documents } from "@/lib/documents";
 import { pickSaveLocation, readFile, writeBinaryFile } from "@/lib/tauri-commands";
 import { markdownToPdfBytes } from "@/lib/markdownToPdf";
 
@@ -18,14 +19,14 @@ async function exportPdf(filePath: string) {
   const target = await pickSaveLocation(defaultPath, "pdf", "PDF");
   if (!target) return;
 
-  const content = await readFile(filePath);
+  const content = documents.text(filePath) ?? (await readFile(filePath));
   const bytes = markdownToPdfBytes(content, name);
   await writeBinaryFile(target, bytes);
 }
 
 /** Puts the file's markdown source on the system clipboard as plain text. */
 async function exportClipboard(filePath: string) {
-  const content = await readFile(filePath);
+  const content = documents.text(filePath) ?? (await readFile(filePath));
   await navigator.clipboard.writeText(content);
 }
 

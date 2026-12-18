@@ -46,7 +46,6 @@ describe("buildResultGroups", () => {
       selectedFilePath: null,
       writingMode: "write",
       treeVisible: true,
-      fileListVisible: true,
     });
     const createIds = groups.find((g) => g.label === "Create")?.items.map((i) => (i.type === "command" ? i.id : i));
     expect(createIds).not.toContain("new-file");
@@ -63,7 +62,6 @@ describe("buildResultGroups", () => {
       selectedFilePath: null,
       writingMode: "write",
       treeVisible: true,
-      fileListVisible: true,
     });
     expect(groups.find((g) => g.label === "Export")).toBeUndefined();
   });
@@ -76,7 +74,6 @@ describe("buildResultGroups", () => {
       selectedFolderPath: "/root",
       writingMode: "write" as const,
       treeVisible: true,
-      fileListVisible: true,
     };
     const idsFor = (selectedFilePath: string | null) =>
       buildResultGroups({ ...params, selectedFilePath })
@@ -96,7 +93,6 @@ describe("buildResultGroups", () => {
         selectedFilePath: null,
         writingMode,
         treeVisible: true,
-        fileListVisible: true,
       });
     expect(sidebarGroups("write").find((g) => g.label === "View")).toBeUndefined();
     expect(sidebarGroups("explore").find((g) => g.label === "View")).toBeUndefined();
@@ -113,7 +109,6 @@ describe("buildResultGroups", () => {
       selectedFilePath: null,
       writingMode: "write",
       treeVisible: true,
-      fileListVisible: true,
     });
     const folders = groups.find((g) => g.label === "Folders")?.items;
     expect(folders).toEqual([rootFolder]);
@@ -129,23 +124,37 @@ describe("buildResultGroups", () => {
       selectedFilePath: null,
       writingMode: "write",
       treeVisible: true,
-      fileListVisible: true,
     });
     expect(groups.find((g) => g.label === "Folders")).toBeUndefined();
     expect(groups.find((g) => g.label === "Files")?.items).toEqual([file]);
   });
 
-  it("omits Folders/Files sections when their panels are hidden", () => {
+  it("with Workspaces hidden, offers only the open workspace's files and no folders", () => {
+    const other: FileResult = { type: "file", name: "todo.md", path: "/other/todo.md", rootPath: "/other" };
+    const lookalike: FileResult = { type: "file", name: "todo.md", path: "/root2/todo.md", rootPath: "/root2" };
     const groups = buildResultGroups({
       query: "todo",
       commands: [],
-      navIndex: { folders: [rootFolder, folder], files: [file] },
-      selectedFolderPath: null,
+      navIndex: { folders: [rootFolder, folder], files: [file, other, lookalike] },
+      selectedFolderPath: "/root",
       selectedFilePath: null,
       writingMode: "write",
       treeVisible: false,
-      fileListVisible: false,
     });
-    expect(groups).toEqual([]);
+    expect(groups).toEqual([{ label: "Files", items: [file] }]);
+  });
+
+  it("with Workspaces shown, offers files from every workspace", () => {
+    const other: FileResult = { type: "file", name: "todo.md", path: "/other/todo.md", rootPath: "/other" };
+    const groups = buildResultGroups({
+      query: "todo",
+      commands: [],
+      navIndex: { folders: [], files: [file, other] },
+      selectedFolderPath: "/root",
+      selectedFilePath: null,
+      writingMode: "write",
+      treeVisible: true,
+    });
+    expect(groups.find((g) => g.label === "Files")?.items).toEqual([file, other]);
   });
 });

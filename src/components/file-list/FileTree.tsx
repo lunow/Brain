@@ -25,19 +25,8 @@ import { useFileOperations } from "@/hooks/useFileOperations";
 import { ContextMenu, type ContextMenuEntry } from "@/components/common/ContextMenu";
 import { InlineRenameInput } from "@/components/common/InlineRenameInput";
 import { ChevronRightIcon, FileIcon, FolderIcon, FolderOpenIcon, TableFileIcon } from "@/components/common/icons";
+import { byName } from "@/lib/byName";
 import styles from "./FileTree.module.css";
-
-/**
- * Natural, case-insensitive ordering — so "Chapter 2" sorts before
- * "Chapter 10" rather than after it, the way Finder orders them. Built once
- * at module scope: constructing an Intl.Collator is comparatively expensive
- * and every open folder re-sorts on render.
- */
-const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
-
-function byName<T extends { name: string }>(entries: T[] | undefined): T[] {
-  return entries ? [...entries].sort((a, b) => collator.compare(a.name, b.name)) : [];
-}
 
 /**
  * Depth is published to CSS as a custom property rather than baked into an

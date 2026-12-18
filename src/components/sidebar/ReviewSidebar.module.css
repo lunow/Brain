@@ -16,6 +16,8 @@
   font-size: 13px;
   font-weight: 600;
   color: var(--text-primary);
+  /* One band with the other header rows (see WidthToolbar's .toolbar). */
+  background: var(--bg-app);
 }
 
 .iconButton {

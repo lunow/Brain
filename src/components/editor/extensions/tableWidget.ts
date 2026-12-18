@@ -1,6 +1,7 @@
 import { EditorView, WidgetType } from "@codemirror/view";
 import contextMenuStyles from "@/components/common/ContextMenu.module.css";
 import { modClickLabel } from "@/lib/platform";
+import { findScrollParent } from "../scrollParent";
 
 type Align = "left" | "right" | "center" | null;
 
@@ -8,22 +9,6 @@ interface ParsedTable {
   headerCells: string[];
   alignments: Align[];
   rows: string[][];
-}
-
-/** Nearest scrollable ancestor — the actual scroll container is FileEditor's
- *  `.scrollArea`, not CM's own `.cm-scroller` (which has `overflow: visible`
- *  here; see typewriterScroll.ts). Walked generically rather than matched by
- *  class name since that class is a hashed CSS-module identifier. */
-function findScrollParent(el: HTMLElement): HTMLElement | null {
-  let node = el.parentElement;
-  while (node) {
-    const style = getComputedStyle(node);
-    if ((style.overflowY === "auto" || style.overflowY === "scroll") && node.scrollHeight > node.clientHeight) {
-      return node;
-    }
-    node = node.parentElement;
-  }
-  return null;
 }
 
 /** Splits a `| a | b |` row on unescaped pipes, trimming the outer pair. */
@@ -225,7 +210,10 @@ function attachCellEditing(cell: HTMLElement, getRaw: () => string, setRaw: (tex
     }
   });
 
-  cell.addEventListener("blur", () => {
+  // focusout, not blur: WebKit can leave out blur when focus is taken away by
+  // code, which is how a switch to another file commits the cell
+  // (commitActiveEdit in lib/documents.ts).
+  cell.addEventListener("focusout", () => {
     if (!cell.isContentEditable) return;
     const newRaw = (cell.textContent ?? "").replace(/\n/g, " ").trim();
     cell.contentEditable = "false";

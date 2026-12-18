@@ -1,4 +1,4 @@
-import { Annotation } from "@codemirror/state";
+import { Annotation, Transaction, type TransactionSpec } from "@codemirror/state";
 
 /**
  * Marks a document change that came from disk (the file was rewritten by
@@ -57,4 +57,21 @@ function isHighSurrogate(code: number): boolean {
 
 function isLowSurrogate(code: number): boolean {
   return code >= 0xdc00 && code <= 0xdfff;
+}
+
+/**
+ * The transaction that brings the editor's text up to `next` from disk, or
+ * null when it already matches. Kept out of the undo history: Ctrl+Z is for
+ * the user's own edits, and undoing a change another program made would
+ * quietly write the old text back over it at the next autosave. The user's
+ * earlier edits stay undoable; the history maps them through this change.
+ */
+export function externalReload(current: string, next: string): TransactionSpec | null {
+  const changes = minimalReplacement(current, next);
+  if (!changes) return null;
+  return {
+    changes,
+    annotations: [externalReloadAnnotation.of(true), Transaction.addToHistory.of(false)],
+    scrollIntoView: false,
+  };
 }

@@ -1,8 +1,7 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { listen } from "@tauri-apps/api/event";
-import { isCsvPath, readFile, writeFile } from "@/lib/tauri-commands";
-import { readSettledFile } from "@/lib/readSettledFile";
+import { useEffect, useMemo, useRef, type ReactNode } from "react";
+import { isCsvPath } from "@/lib/tauri-commands";
+import { documents } from "@/lib/documents";
+import { useDocument } from "@/hooks/useDocument";
 import { useWorkspaceStore } from "@/stores/workspace";
 import { useUiStore, hasRightSidebar, RIGHT_SIDEBAR_WIDTH_MIN, RIGHT_SIDEBAR_WIDTH_MAX } from "@/stores/ui";
 import { useReviewStore, EMPTY_SUGGESTIONS } from "@/stores/review";
@@ -15,16 +14,16 @@ import { ReviewSidebar } from "@/components/sidebar/ReviewSidebar";
 import { GraphView } from "@/components/graph/GraphView";
 import { ColumnResizer } from "@/components/layout/ColumnResizer";
 import { PanelVisibilityToggles } from "@/components/layout/PanelVisibilityToggles";
+import { usePaneWidth } from "./usePaneWidth";
 import { useTypewriterOverscroll } from "./useTypewriterOverscroll";
 import { captureScrollAnchor, loadScrollAnchor, saveScrollAnchor, type ScrollAnchor } from "./scrollMemory";
 import { MarkdownEditor } from "./MarkdownEditor";
+import { UnsavedBanners } from "./UnsavedBanners";
 import { CsvFileEditor } from "@/components/csv/CsvFileEditor";
 import { WidthToolbar } from "./WidthToolbar";
 import type { ExportKind } from "./ExportMenu";
 import styles from "./FileEditor.module.css";
-import type { FsChangedPayload } from "@/hooks/useFsWatcher";
 
-const AUTOSAVE_DELAY_MS = 1500;
 const SCROLL_SAVE_DELAY_MS = 250;
 
 /** Routes the open file to its editor: CSVs to the table view, everything
@@ -43,7 +42,6 @@ function MarkdownFileEditor() {
   const selectedFilePath = useWorkspaceStore((s) => s.selectedFilePath);
   const widthPreset = useUiStore((s) => s.widthPreset);
   const writingMode = useUiStore((s) => s.writingMode);
-  const queryClient = useQueryClient();
   const { requestExport } = useExport();
 
   let rightPanel: ReactNode = null;
@@ -85,41 +83,18 @@ function MarkdownFileEditor() {
   const activeEditorView = useUiStore((s) => s.activeEditorView);
   const setActiveEditorView = useUiStore((s) => s.setActiveEditorView);
 
-  const { data: initialContent, isLoading, isError } = useQuery({
-    queryKey: ["fileContent", selectedFilePath],
-    queryFn: () => readFile(selectedFilePath as string),
-    enabled: !!selectedFilePath,
-  });
-  // A file that can't be read — most likely the one remembered from the last
-  // launch, deleted or moved since — would otherwise sit at "Loading…"
-  // forever. Back to "Select a file" instead.
-  useEffect(() => {
-    if (isError) useWorkspaceStore.getState().selectFile(null);
-  }, [isError]);
-
-  const [dirty, setDirty] = useState(false);
-  const [conflict, setConflictState] = useState(false);
-  // Autosave holds off while the conflict banner is up: writing the local
-  // text would silently overwrite the external change before the user has
-  // picked "Reload" or "Keep mine", leaving Reload nothing to reload.
-  const conflictRef = useRef(false);
-  function setConflict(value: boolean) {
-    conflictRef.current = value;
-    setConflictState(value);
-  }
-  // Fresh on-disk content handed to the live editor to patch in place. The
-  // editor is deliberately NOT remounted for this: a remount builds a new
-  // EditorView and so resets the scroll position to the top of the file.
-  const [externalReload, setExternalReload] = useState<{ text: string; token: number } | null>(null);
+  const { loaded, unsaved: dirty } = useDocument(selectedFilePath);
   const scrollAreaRef = useRef<HTMLDivElement>(null);
   // A new editor means another file was opened: start it at the top rather
   // than wherever the previous file was scrolled to (the scroll area outlives
-  // the editor). Declared before useTypewriterOverscroll so that, in
-  // fullscreen, it then scrolls past its blank screenful onto the sheet's top.
+  // the editor). Declared before useTypewriterOverscroll so that, where that's
+  // on, it then scrolls past its blank space onto the sheet's top.
   useEffect(() => {
     if (activeEditorView && scrollAreaRef.current) scrollAreaRef.current.scrollTop = 0;
   }, [activeEditorView]);
-  useTypewriterOverscroll(scrollAreaRef, fullscreenActive ? activeEditorView : null);
+  usePaneWidth(scrollAreaRef, activeEditorView);
+  // Fullscreen, and the A4 sheet in any view: paper you slide around the desk.
+  useTypewriterOverscroll(scrollAreaRef, fullscreenActive || widthPreset === "a4" ? activeEditorView : null);
 
   // Where this file was left, read once per file: the editor only looks at
   // it when it mounts, and it's keyed by path, so it mounts once per file.
@@ -200,78 +175,15 @@ function MarkdownFileEditor() {
     view.dispatch({ selection: { anchor: pos }, userEvent: "select.pointer" });
     view.focus();
   }
-  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const pendingContent = useRef<string | null>(null);
-  const dirtyRef = useRef(dirty);
-  dirtyRef.current = dirty;
-  // What we believe is on disk for selectedFilePath right now: the text the
-  // file was loaded with, then whatever we last wrote or adopted. A disk read
-  // is only an external change if it differs from THIS. The watcher reports
-  // events that aren't changes at all — our own autosave echoing back ~400ms
-  // later, or a file created moments ago still reporting its creation after
-  // the user has started typing — and treating every event on a dirty file
-  // as a conflict raised the "changed on disk" banner for files nobody else
-  // had touched.
-  const diskContent = useRef<string | null>(null);
-
-  const saveMutation = useMutation({
-    mutationFn: async (path: string) => {
-      if (pendingContent.current === null || conflictRef.current) return undefined;
-      const content = pendingContent.current;
-      // Recorded before the write, not after: a read racing the write (a
-      // window-focus refetch) must already recognize these bytes as ours.
-      diskContent.current = content;
-      await writeFile(path, content);
-      return content;
-    },
-    onSuccess: (writtenContent) => {
-      if (writtenContent === undefined) return;
-      // Only clear dirty if no newer edit arrived while this write was in
-      // flight — otherwise we'd clobber the dirty flag for unsaved content
-      // a later autosave timer is already scheduled to pick up.
-      if (pendingContent.current === writtenContent) {
-        setDirty(false);
-      }
-      queryClient.invalidateQueries({ queryKey: ["markdownFiles"] });
-    },
-  });
-
-  function handleChange(newContent: string) {
-    if (!selectedFilePath) return;
-    pendingContent.current = newContent;
-    setDirty(true);
-    if (saveTimer.current) clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(() => saveMutation.mutate(selectedFilePath), AUTOSAVE_DELAY_MS);
-  }
-
-  // Flush a pending save when switching away from a dirty file, and reset
-  // dirty/pending/conflict state for the newly selected one.
-  useEffect(() => {
-    return () => {
-      if (saveTimer.current) {
-        clearTimeout(saveTimer.current);
-        saveTimer.current = null;
-      }
-    };
-  }, [selectedFilePath]);
-
-  useEffect(() => {
-    setDirty(false);
-    setConflict(false);
-    setExternalReload(null);
-    pendingContent.current = null;
-    diskContent.current = null;
-  }, [selectedFilePath]);
-
   // Read back a saved review sidecar the first time a file is opened this
   // session, so past suggestions survive an app restart. Skipped if the
   // store already has suggestions for this path (an active run, or an
   // earlier load already completed). Positions are relocated against
-  // initialContent — the exact text the editor is about to mount with —
-  // rather than the live CM doc, which may not exist yet.
+  // the document store's text rather than the live CM doc, which may not
+  // exist yet.
   const attemptedLoads = useRef(new Set<string>());
   useEffect(() => {
-    if (!selectedFilePath || initialContent === undefined) return;
+    if (!selectedFilePath || !loaded) return;
     if (attemptedLoads.current.has(selectedFilePath)) return;
     attemptedLoads.current.add(selectedFilePath);
     if (useReviewStore.getState().suggestionsByFile[selectedFilePath] !== undefined) return;
@@ -279,7 +191,7 @@ function MarkdownFileEditor() {
     loadSavedReview(selectedFilePath).then((saved) => {
       if (!saved) return;
       if (useReviewStore.getState().suggestionsByFile[selectedFilePath] !== undefined) return;
-      const { placed } = locateSuggestions(initialContent, saved.suggestions);
+      const { placed } = locateSuggestions(documents.text(selectedFilePath) ?? "", saved.suggestions);
       useReviewStore.getState().loadSuggestions(selectedFilePath, placed, {
         agentId: saved.agentId,
         agentLabel: saved.agentLabel,
@@ -287,84 +199,10 @@ function MarkdownFileEditor() {
         reviewedAt: saved.reviewedAt,
       });
     });
-  }, [selectedFilePath, initialContent]);
-
-  // External-change detection for the currently open file. Every read of the
-  // file lands in the fileContent query — the initial load, a background
-  // refetch (window focus, reopening a cached file) and the fs listener
-  // below — so this one effect sees them all. A read matching diskContent is
-  // nothing new. Otherwise, with no unsaved edits the new content is folded
-  // into the live document (see MarkdownEditor's externalReload) so the user
-  // keeps their scroll position, cursor and undo history; with unsaved edits
-  // a conflict banner is raised rather than clobbering local changes.
-  useEffect(() => {
-    if (!selectedFilePath || initialContent === undefined) return;
-    if (diskContent.current === null) {
-      diskContent.current = initialContent;
-      return;
-    }
-    if (initialContent === diskContent.current) return;
-    diskContent.current = initialContent;
-
-    if (dirtyRef.current) {
-      // Disk already holds exactly the unsaved text: nothing is in conflict.
-      if (initialContent !== pendingContent.current) setConflict(true);
-      return;
-    }
-    pendingContent.current = null;
-    setExternalReload((prev) => ({ text: initialContent, token: (prev?.token ?? 0) + 1 }));
-  }, [selectedFilePath, initialContent]);
-
-  useEffect(() => {
-    if (!selectedFilePath) return;
-    let disposed = false;
-
-    // Overlapping workspaces report the same change once each, a few ms
-    // apart: read the file once per burst, not once per report.
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const unlistenPromise = listen<FsChangedPayload>("fs://changed", (event) => {
-      if (disposed) return;
-      if (!event.payload.paths.includes(selectedFilePath)) return;
-      clearTimeout(timer);
-      timer = setTimeout(() => {
-        readSettledFile(selectedFilePath).then((freshContent) => {
-          if (disposed || freshContent === null) return;
-          queryClient.setQueryData(["fileContent", selectedFilePath], freshContent);
-        });
-      }, 150);
-    });
-
-    return () => {
-      disposed = true;
-      clearTimeout(timer);
-      unlistenPromise.then((unlisten) => unlisten());
-    };
-  }, [selectedFilePath, queryClient]);
+  }, [selectedFilePath, loaded]);
 
   function handleExport(kind: ExportKind) {
     requestExport(kind, selectedFilePath);
-  }
-
-  async function discardAndReload() {
-    if (!selectedFilePath) return;
-    if (saveTimer.current) {
-      clearTimeout(saveTimer.current);
-      saveTimer.current = null;
-    }
-    setConflict(false);
-    setDirty(false);
-    pendingContent.current = null;
-    const freshContent = await readSettledFile(selectedFilePath);
-    if (freshContent === null) return;
-    diskContent.current = freshContent;
-    queryClient.setQueryData(["fileContent", selectedFilePath], freshContent);
-    setExternalReload((prev) => ({ text: freshContent, token: (prev?.token ?? 0) + 1 }));
-  }
-
-  function keepMine() {
-    setConflict(false);
-    // The autosave that came due while the banner was up was skipped.
-    if (selectedFilePath) saveMutation.mutate(selectedFilePath);
   }
 
   // Explore mode takes over the pane, and unlike the others it works with no
@@ -393,6 +231,7 @@ function MarkdownFileEditor() {
         )}
         <div className={styles.body}>
           <div className={styles.editorPane}>
+            <UnsavedBanners path={null} />
             <div className={styles.emptyState}>
               <p>Select a file to start writing.</p>
             </div>
@@ -403,7 +242,7 @@ function MarkdownFileEditor() {
     );
   }
 
-  if (isLoading || initialContent === undefined) {
+  if (!loaded) {
     return (
       <div className={styles.wrapper}>
         {!fullscreenActive && (
@@ -424,24 +263,11 @@ function MarkdownFileEditor() {
       {!fullscreenActive && <WidthToolbar dirty={dirty} onExport={handleExport} leading={leading} center={center} />}
       <div className={styles.body}>
         <div className={styles.editorPane}>
-          {conflict && (
-            <div className={styles.conflictBanner}>
-              <span>This file changed on disk.</span>
-              <button type="button" onClick={discardAndReload} title="Discard your local changes and reload from disk">
-                Reload
-              </button>
-              <button
-                type="button"
-                onClick={keepMine}
-                title="Dismiss this notice and keep your local changes"
-              >
-                Keep mine
-              </button>
-            </div>
-          )}
+          <UnsavedBanners path={selectedFilePath} />
           <div
             className={styles.scrollArea}
             ref={scrollAreaRef}
+            data-document-editor=""
             onMouseDown={handleCanvasMouseDown}
             data-width={widthPreset}
           >
@@ -456,10 +282,7 @@ function MarkdownFileEditor() {
             >
               <MarkdownEditor
                 key={selectedFilePath}
-                content={initialContent}
-                externalReload={externalReload}
                 filePath={selectedFilePath}
-                onChange={handleChange}
                 suggestions={visibleSuggestions}
                 onResolveSuggestion={(id) => selectedFilePath && resolveSuggestion(selectedFilePath, id)}
                 onViewReady={setActiveEditorView}

@@ -18,20 +18,14 @@ import { reviewSuggestionsExtension, setSuggestionsEffect, type SuggestionAction
 import { typewriterScroll } from "./extensions/typewriterScroll";
 import { pagination, setPaged } from "./extensions/pagination";
 import { restoreScroll, type ScrollAnchor } from "./scrollMemory";
-import { externalReloadAnnotation, minimalReplacement } from "./externalSync";
+import { externalReload, externalReloadAnnotation } from "./externalSync";
+import { documents } from "@/lib/documents";
 import type { PlacedSuggestion } from "@/lib/reviewSuggestions";
 import "./editor.css";
 import styles from "./MarkdownEditor.module.css";
 
 interface MarkdownEditorProps {
-  content: string;
   filePath: string;
-  onChange: (content: string) => void;
-  /** Fresh on-disk content to fold into the live document, bumped by the
-   *  parent whenever it decides an external change should be adopted. The
-   *  token (not the text) drives the sync, so re-reading the file and getting
-   *  the same bytes back is still a no-op. */
-  externalReload?: { text: string; token: number } | null;
   /** Review-mode suggestions for this file, rendered as inline decorations
    *  via reviewSuggestionsExtension. Empty outside Review mode. */
   suggestions?: PlacedSuggestion[];
@@ -56,14 +50,11 @@ interface MarkdownEditorProps {
  * component by file path so switching files remounts a fresh editor rather
  * than trying to hot-swap the document into a live EditorState. A file
  * changing *underneath* an open editor is not a remount: it's patched into
- * the live document via `externalReload` so the view keeps its scroll
+ * the live document so the view keeps its scroll
  * position, selection and undo history.
  */
 export function MarkdownEditor({
-  content,
   filePath,
-  onChange,
-  externalReload,
   suggestions = [],
   onResolveSuggestion,
   onViewReady,
@@ -73,16 +64,25 @@ export function MarkdownEditor({
 }: MarkdownEditorProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
-  const onChangeRef = useRef(onChange);
-  onChangeRef.current = onChange;
   const onResolveSuggestionRef = useRef(onResolveSuggestion);
   onResolveSuggestionRef.current = onResolveSuggestion;
 
   useEffect(() => {
     if (!hostRef.current) return;
 
+    // Connected before the view exists, in one go with reading the text, so
+    // there's no moment in which a change could pass the editor by.
+    const document = documents.attach(filePath, (text) => {
+      const view = viewRef.current;
+      if (!view) return;
+      // Patch only the bytes that actually differ, so the editor stays
+      // exactly where the user left it.
+      const reload = externalReload(view.state.doc.toString(), text);
+      if (reload) view.dispatch(reload);
+    });
+
     const state = EditorState.create({
-      doc: content,
+      doc: documents.text(filePath) ?? "",
       extensions: [
         history(),
         keymap.of([
@@ -107,8 +107,8 @@ export function MarkdownEditor({
           if (!update.docChanged) return;
           // A reload from disk is not a user edit: reporting it would mark the
           // file dirty and schedule an autosave of what we just read back.
-          if (update.transactions.some((tr) => tr.annotation(externalReloadAnnotation))) return;
-          onChangeRef.current(update.state.doc.toString());
+          if (update.transactions.every((tr) => tr.annotation(externalReloadAnnotation))) return;
+          document.edit(update.state.doc.toString());
         }),
         typewriterScroll(() => scrollParentRef?.current ?? null),
         pagination(paged),
@@ -124,9 +124,10 @@ export function MarkdownEditor({
       viewRef.current = null;
       onViewReady?.(null);
       view.destroy();
+      document.detach();
     };
     // Mount once per instance; remounting on file switch is handled by the
-    // parent via a `key` prop rather than syncing `content` into this effect.
+    // parent via a `key` prop rather than syncing the text into this effect.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -140,23 +141,6 @@ export function MarkdownEditor({
   useEffect(() => {
     viewRef.current?.dispatch({ effects: setSuggestionsEffect.of(suggestions) });
   }, [suggestions]);
-
-  // Adopt a change made to the file on disk by patching only the bytes that
-  // actually differ, so the editor stays exactly where the user left it.
-  const appliedReloadToken = useRef(externalReload?.token ?? 0);
-  useEffect(() => {
-    if (!externalReload || externalReload.token === appliedReloadToken.current) return;
-    appliedReloadToken.current = externalReload.token;
-    const view = viewRef.current;
-    if (!view) return;
-    const replacement = minimalReplacement(view.state.doc.toString(), externalReload.text);
-    if (!replacement) return;
-    view.dispatch({
-      changes: replacement,
-      annotations: externalReloadAnnotation.of(true),
-      scrollIntoView: false,
-    });
-  }, [externalReload]);
 
   return <div className={styles.host} ref={hostRef} />;
 }

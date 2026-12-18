@@ -1,3 +1,4 @@
+import { StateEffect } from "@codemirror/state";
 import { ViewPlugin, type EditorView, type ViewUpdate } from "@codemirror/view";
 import { forceParsing, syntaxTreeAvailable } from "@codemirror/language";
 
@@ -43,6 +44,10 @@ export function captureScrollAnchor(view: EditorView, area: HTMLElement, path: s
   if (!coords) return null;
   return { path, pos, offset: coords.top - areaTop };
 }
+
+/** Ends a restore in progress and shows the text: something else is about to
+ *  scroll the editor (glideToEnd.ts). */
+export const endScrollRestore = StateEffect.define<null>();
 
 /** How long after arriving the restore keeps correcting for layout that
  *  settles late (heights CodeMirror only measures once drawn, A4 breaks). */
@@ -119,7 +124,7 @@ export function restoreScroll(
 
       update(update: ViewUpdate) {
         if (this.done) return;
-        if (update.transactions.some((tr) => tr.scrollIntoView)) {
+        if (update.transactions.some((tr) => tr.scrollIntoView || tr.effects.some((e) => e.is(endScrollRestore)))) {
           this.stop();
           return;
         }

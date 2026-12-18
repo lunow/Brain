@@ -102,6 +102,12 @@ pub fn rename_entry(path: String, new_name: String) -> Result<String, String> {
     let src = Path::new(&path);
     let parent = src.parent().ok_or("Path has no parent directory")?;
     let dest = parent.join(&new_name);
+    // rename() silently replaces an existing file, which would destroy that
+    // note. The same file under another spelling is fine: "a.md" -> "A.md"
+    // where the file system ignores case.
+    if fs::symlink_metadata(&dest).is_ok() && fs::canonicalize(src).ok() != fs::canonicalize(&dest).ok() {
+        return Err(format!("\"{new_name}\" already exists"));
+    }
     fs::rename(src, &dest).map_err(|e| e.to_string())?;
     Ok(dest.to_string_lossy().to_string())
 }
@@ -216,6 +222,17 @@ mod tests {
         assert!(new_path.ends_with("b.md"));
         assert!(!src.exists());
         assert!(dir.join("b.md").exists());
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn rename_entry_never_replaces_another_file() {
+        let dir = temp_dir("rename-existing");
+        fs::write(dir.join("a.md"), "a").unwrap();
+        fs::write(dir.join("b.md"), "b").unwrap();
+        assert!(rename_entry(dir.join("a.md").to_string_lossy().to_string(), "b.md".into()).is_err());
+        assert_eq!(fs::read_to_string(dir.join("a.md")).unwrap(), "a");
+        assert_eq!(fs::read_to_string(dir.join("b.md")).unwrap(), "b");
         fs::remove_dir_all(&dir).unwrap();
     }
 

@@ -40,6 +40,30 @@ describe("expand selection", () => {
     ]);
   });
 
+  it("goes sentence, quote, quote with marks, sentence, paragraph when the quote holds several sentences", () => {
+    const v = viewOf('Intro.\n\nHe said "Hello there. How are yo|u doing today?" and left. Then more.\n\nNext.');
+    const steps: string[] = [];
+    for (let i = 0; i < 5; i++) {
+      run(expandSelection, v);
+      steps.push(selected(v));
+    }
+    expect(steps).toEqual([
+      "How are you doing today?",
+      "Hello there. How are you doing today?",
+      '"Hello there. How are you doing today?"',
+      'He said "Hello there. How are you doing today?" and left.',
+      'He said "Hello there. How are you doing today?" and left. Then more.',
+    ]);
+  });
+
+  it("selects the first sentence of a German quote", () => {
+    const v = viewOf("„Ko|mm her. Sofort!“ rief sie.");
+    run(expandSelection, v);
+    expect(selected(v)).toBe("Komm her.");
+    run(expandSelection, v);
+    expect(selected(v)).toBe("Komm her. Sofort!");
+  });
+
   it("starts at the sentence outside quotes", () => {
     const v = viewOf("First one. Sec|ond one! Third.");
     run(expandSelection, v);

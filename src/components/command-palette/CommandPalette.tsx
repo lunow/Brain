@@ -19,7 +19,8 @@ import styles from "./CommandPalette.module.css";
 
 /**
  * Cmd+K jump-to-anything palette: searches every folder, subfolder, and
- * markdown file across all workspace roots, plus a flat, easy-to-extend
+ * markdown file across all workspace roots — or, with the Workspaces column
+ * hidden, only the open workspace's files (see buildResultGroups) — plus a flat, easy-to-extend
  * list of commands (new file/folder, width presets, export). Add future
  * commands to `buildCommands` in commandPalette.logic.ts — everything else
  * here (data wiring, keyboard nav, rendering) is generic and delegated to
@@ -140,9 +141,8 @@ export function CommandPalette() {
         selectedFilePath,
         writingMode,
         treeVisible,
-        fileListVisible,
       }),
-    [query, commands, navIndex, selectedFolderPath, selectedFilePath, writingMode, treeVisible, fileListVisible],
+    [query, commands, navIndex, selectedFolderPath, selectedFilePath, writingMode, treeVisible],
   );
 
   const flat = useMemo(() => groups.flatMap((g) => g.items), [groups]);

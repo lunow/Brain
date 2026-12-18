@@ -1,11 +1,22 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { createFile, createFolder, deleteEntry, duplicateEntry, moveEntry, renameEntry } from "@/lib/tauri-commands";
+import { documents } from "@/lib/documents";
 import { useUiStore } from "@/stores/ui";
 import { useWorkspaceStore } from "@/stores/workspace";
 
 function parentDirOf(path: string): string {
   const idx = path.lastIndexOf("/");
   return idx > 0 ? path.slice(0, idx) : path;
+}
+
+/** Renames, moves or deletes an entry with its unsaved text taken care of and
+ *  the selection following along. */
+function relocate(path: string, operation: () => Promise<string | null>) {
+  return documents.relocate(path, operation, (newPath) => {
+    const { repointPath, forgetPath } = useWorkspaceStore.getState();
+    if (newPath === null) forgetPath(path);
+    else repointPath(path, newPath);
+  });
 }
 
 /**
@@ -21,7 +32,6 @@ export function useFileOperations() {
   // tree on every file selection — a few hundred rows per click, purely so
   // that a mutation's onSuccess could compare against the current selection.
   // The store actions below are stable references and are safe to subscribe.
-  const selectFolder = useWorkspaceStore((s) => s.selectFolder);
   const selectFile = useWorkspaceStore((s) => s.selectFile);
   const startRename = useWorkspaceStore((s) => s.startRename);
   const stopRename = useWorkspaceStore((s) => s.stopRename);
@@ -62,41 +72,38 @@ export function useFileOperations() {
   });
 
   const renameMutation = useMutation({
-    mutationFn: ({ path, newName }: { path: string; newName: string }) => renameEntry(path, newName),
-    onSuccess: (newPath, { path }) => {
+    mutationFn: ({ path, newName }: { path: string; newName: string }) => relocate(path, () => renameEntry(path, newName)),
+    onSuccess: (_newPath, { path }) => {
       invalidateDir(parentDirOf(path));
-      const { selectedFilePath, selectedFolderPath, repointPath } = useWorkspaceStore.getState();
-      repointPath(path, newPath);
-      if (selectedFilePath === path) selectFile(newPath);
-      if (selectedFolderPath === path) selectFolder(newPath);
       stopRename();
     },
   });
 
   const deleteMutation = useMutation({
-    mutationFn: (path: string) => deleteEntry(path),
+    mutationFn: (path: string) =>
+      relocate(path, async () => {
+        await deleteEntry(path);
+        return null;
+      }),
     onSuccess: (_result, path) => {
       invalidateDir(parentDirOf(path));
-      const { selectedFilePath, selectedFolderPath, forgetPath } = useWorkspaceStore.getState();
-      forgetPath(path);
-      if (selectedFilePath === path) selectFile(null);
-      if (selectedFolderPath === path) selectFolder(null);
     },
   });
 
   const moveMutation = useMutation({
-    mutationFn: ({ srcPath, destDir }: { srcPath: string; destDir: string }) => moveEntry(srcPath, destDir),
-    onSuccess: (newPath, { srcPath, destDir }) => {
+    mutationFn: ({ srcPath, destDir }: { srcPath: string; destDir: string }) =>  relocate(srcPath, () => moveEntry(srcPath, destDir)),
+    onSuccess: (_newPath, { srcPath, destDir }) => {
       invalidateDir(parentDirOf(srcPath));
       invalidateDir(destDir);
-      const { selectedFilePath, repointPath } = useWorkspaceStore.getState();
-      repointPath(srcPath, newPath);
-      if (selectedFilePath === srcPath) selectFile(newPath);
     },
   });
 
   const duplicateMutation = useMutation({
-    mutationFn: (path: string) => duplicateEntry(path),
+    mutationFn: async (path: string) => {
+      // The copy is made from the file, so the file has to be current.
+      await documents.flush(path);
+      return duplicateEntry(path);
+    },
     onSuccess: (entry, path) => {
       invalidateDir(parentDirOf(path));
       selectFile(entry.path);

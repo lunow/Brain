@@ -8,6 +8,10 @@
      header rows read as one band across the window. */
   padding: 0 var(--panel-pad-x);
   border-bottom: 1px solid var(--border-hairline);
+  /* Its own background, the same as the Workspaces and Content headers:
+     without it the row showed .main's paper colour (--bg-panel) and stood
+     apart from the other two in dark mode. */
+  background: var(--bg-app);
   position: relative;
 }
 

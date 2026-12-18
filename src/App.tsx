@@ -12,6 +12,7 @@ import { useApplyFontScale } from "@/hooks/useApplyFontScale";
 import { useApplyCustomColors } from "@/hooks/useApplyCustomColors";
 import { useCliOpenFolder } from "@/hooks/useCliOpenFolder";
 import { useWindowTitle } from "@/hooks/useWindowTitle";
+import { useSafeguardDocuments } from "@/hooks/useSafeguardDocuments";
 import { useSettingsStore } from "@/stores/settings";
 import { useWorkspaceStore } from "@/stores/workspace";
 import { useEffect } from "react";
@@ -30,6 +31,7 @@ function App() {
   useApplyCustomColors();
   useCliOpenFolder();
   useWindowTitle();
+  useSafeguardDocuments();
   const { moveMutation } = useFileOperations();
   const hydrateSettings = useSettingsStore((s) => s.hydrate);
   const expandFileTreePath = useWorkspaceStore((s) => s.expandFileTreePath);

@@ -273,15 +273,15 @@
 
      The page is centered in the pane (.widthContainer), so the room to the
      right is NOT the whole pane minus the padding — half the leftover
-     canvas sits on the left. With `100cqw` the pane (.scrollArea is the
-     inline-size containment context) and `100%` the page's content width:
-       left canvas  = (100cqw - 100% - 2 * padding) / 2
+     canvas sits on the left. With --pane-width the pane (.scrollArea, set by
+     usePaneWidth) and `100%` the page's content width:
+       left canvas  = (pane - 100% - 2 * padding) / 2
        text starts  = left canvas + padding
-       room to right = 100cqw - text start = (100cqw + 100%) / 2
+       room to right = pane - text start = (pane + 100%) / 2
      which is never narrower than the measure itself, since the pane is
      never narrower than the page. */
   width: max-content;
-  max-width: calc((100cqw + 100%) / 2);
+  max-width: calc((var(--pane-width, 100%) + 100%) / 2);
   box-sizing: border-box;
   /* The space above and below, as a border because a margin would put clicks
      below the table on the wrong line (see .cm-mkFrontmatterContainer), and

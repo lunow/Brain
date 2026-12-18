@@ -3,6 +3,29 @@ import { useWorkspaceStore } from "@/stores/workspace";
 import { useUiStore, hasRightSidebar } from "@/stores/ui";
 import { useAppearanceStore } from "@/stores/appearance";
 import { useFileOperations } from "./useFileOperations";
+import { queryClient } from "@/lib/queryClient";
+import { listMarkdownFiles } from "@/lib/tauri-commands";
+import { byName } from "@/lib/byName";
+
+/** Opens the file above (-1) or below (1) the open one in its folder, in the
+ *  tree's order. Reads the same cache entry as the tree's folder row, so an
+ *  open folder answers at once. Stops at the first and last file. */
+async function openSiblingFile(direction: -1 | 1) {
+  const { selectedFilePath, selectFile } = useWorkspaceStore.getState();
+  if (!selectedFilePath) return;
+  const dir = selectedFilePath.slice(0, selectedFilePath.lastIndexOf("/"));
+  const files = byName(
+    await queryClient.fetchQuery({
+      queryKey: ["markdownFiles", dir, false],
+      queryFn: () => listMarkdownFiles(dir, false, false, true),
+      staleTime: 5_000,
+    }),
+  );
+  const index = files.findIndex((f) => f.path === selectedFilePath);
+  const next = index === -1 ? undefined : files[index + direction];
+  // The open file may have changed while the folder was being read.
+  if (next && useWorkspaceStore.getState().selectedFilePath === selectedFilePath) selectFile(next.path);
+}
 
 /**
  * Cmd+K (jump-to-anything command palette), Cmd+N/Shift+N (new file/folder),
@@ -13,7 +36,8 @@ import { useFileOperations } from "./useFileOperations";
  * Escape (exit fullscreen), Cmd+Plus/Minus/0 (document text size — deliberately NOT
  * the WKWebView's own pinch/Cmd-zoom, which would zoom UI chrome and prose
  * together at a fixed native step; this resizes only the open document),
- * Ctrl+Alt+Left/Right (back/forward through the files opened), Enter with
+ * Ctrl+Alt+Left/Right (back/forward through the files opened), Alt+Shift+Up/Down
+ * (previous/next file in the open file's folder), Enter with
  * nothing focused (into the open markdown file, at its end).
  */
 /** Elements with their own use for Enter. */
@@ -51,13 +75,21 @@ export function useGlobalShortcuts() {
   // word while writing. Listens in the capture phase so nothing on the way
   // (the editor, the CSV table) can take the keys first. Text fields
   // (rename, palette search, a cell being edited) are left alone.
+  // Alt+Shift+Up/Down, the previous/next file in the open file's folder,
+  // goes the same way, for the same reasons. It takes the keys from the
+  // editor's copy-line-up/down, which nothing here relies on.
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
-      if (!e.ctrlKey || !e.altKey || e.shiftKey || e.metaKey) return;
-      let direction: -1 | 1 | null = null;
-      if (e.key === "ArrowLeft") direction = -1;
-      else if (e.key === "ArrowRight") direction = 1;
-      if (direction === null) return;
+      if (e.metaKey || !e.altKey) return;
+      let action: (() => void) | null = null;
+      if (e.ctrlKey && !e.shiftKey) {
+        if (e.key === "ArrowLeft") action = () => useWorkspaceStore.getState().goBack();
+        else if (e.key === "ArrowRight") action = () => useWorkspaceStore.getState().goForward();
+      } else if (e.shiftKey && !e.ctrlKey) {
+        if (e.key === "ArrowUp") action = () => void openSiblingFile(-1);
+        else if (e.key === "ArrowDown") action = () => void openSiblingFile(1);
+      }
+      if (!action) return;
       const target = e.target instanceof HTMLElement ? e.target : null;
       // The CSV table's hidden key-catching textarea isn't a text field.
       if (target?.closest("input, textarea, select") && !target.closest("[data-keyboard-sink]")) return;
@@ -66,9 +98,7 @@ export function useGlobalShortcuts() {
       if (target?.isContentEditable && !target.classList.contains("cm-content")) return;
       e.preventDefault();
       e.stopPropagation();
-      const { goBack, goForward } = useWorkspaceStore.getState();
-      if (direction === -1) goBack();
-      else goForward();
+      action();
     }
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);

@@ -1,6 +1,6 @@
 import { create } from "zustand";
-import { EditorView } from "@codemirror/view";
-import { EditorSelection } from "@codemirror/state";
+import type { EditorView } from "@codemirror/view";
+import { glideToEnd } from "@/components/editor/glideToEnd";
 
 export type WidthPreset = "narrow" | "normal" | "full" | "a4";
 export type WritingMode = "ideate" | "explore" | "write" | "review";
@@ -216,16 +216,7 @@ export const useUiStore = create<UiState>((set, get) => ({
   focusEditorAtEnd: () => {
     const view = get().activeEditorView;
     if (!view || get().writingMode === "explore") return false;
-    const end = view.state.doc.length;
-    // Before focusing: the scroll ends a scroll restore still in progress
-    // (editor/scrollMemory.ts), which shows the text again — hidden text
-    // can't take focus.
-    view.dispatch({
-      selection: EditorSelection.cursor(end),
-      scrollIntoView: true,
-      effects: EditorView.scrollIntoView(end, { y: "center" }),
-    });
-    view.focus();
+    glideToEnd(view);
     return true;
   },
 

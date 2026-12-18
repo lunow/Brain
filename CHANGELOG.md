@@ -7,8 +7,40 @@ release is referred to as "Version N".
 
 ## Unreleased
 
+**Getting around**
+
+- Enter glides to the end of the open file instead of jumping there.
+- `⌥⇧↑` and `⌥⇧↓` open the previous and next file in the same folder.
+- `⌘K` searches every workspace while the Workspaces column is shown, and
+  only the open workspace's files while it's hidden.
+- `⌃⌥↑` inside a quote of several sentences selects the sentence first, then
+  the whole quote, then the sentence around it, then the paragraph.
+
+**Never losing text**
+
+- What you type is saved when you switch files, change mode, rename or move
+  the file, or close the window, however soon after typing. Before, anything
+  from the last second and a half could be dropped.
+- Saves come sooner, and also while you type without a pause.
+- A save that fails is shown and retried, and text that can't be saved is
+  still there after a restart.
+- If another program changed the file, Brain asks before saving over it.
+- Undo no longer reverts a change another program made to the file.
+- Renaming a file to a name that's taken no longer replaces the other file.
+- Saving keeps symlinks and file permissions.
+
 **Fixes**
 
+- The header row has one background color across all columns; the editor's
+  toolbar and the right sidebar's header stood out in dark mode.
+
+- In the Page (A4) view, the line you're typing stays where it is on screen
+  at the end of a document too: there's blank desk to scroll into above and
+  below the sheet, as in fullscreen. Scrolling to either end always leaves a
+  strip of the page in sight, in fullscreen too.
+
+- Scrolling fast through a document with tables no longer throws you back to
+  an earlier place.
 - Clicking and selecting text below a table, code block or diagram lands
   where you click. Each one above used to push the cursor further off.
 

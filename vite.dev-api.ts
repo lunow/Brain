@@ -293,6 +293,7 @@ async function handleCommand(cmd: string, args: Record<string, unknown>): Promis
     case "rename_entry": {
       const src = args.path as string;
       const dest = path.join(path.dirname(src), args.newName as string);
+      if (dest !== src && existsSync(dest)) throw new Error(`"${args.newName}" already exists`);
       await fs.rename(src, dest);
       return dest;
     }

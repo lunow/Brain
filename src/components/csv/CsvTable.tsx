@@ -735,7 +735,8 @@ export function CsvTable({ path, model, version, onChange }: CsvTableProps) {
         aria-label="Table"
         // Not a text field as far as app shortcuts go (useGlobalShortcuts):
         // it only catches the table's keys, so Ctrl+Alt+Left/Right still go
-        // back and forward through files.
+        // back and forward through files, and Alt+Shift+Up/Down to the
+        // neighbouring file.
         data-keyboard-sink=""
         // Not readOnly: WebKit disables the native Paste command on read-only
         // fields. Typing is intercepted in onKeyDown; anything else that slips

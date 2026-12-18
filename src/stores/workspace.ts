@@ -35,6 +35,8 @@ function saveLastOpened(lastOpened: LastOpened) {
 
 const lastOpened = loadLastOpened();
 
+const isUnder = (path: string, parent: string) => path === parent || path.startsWith(`${parent}/`);
+
 interface WorkspaceState {
   /** Expand state for the folder/file tree in the Content column. */
   expandedFileTreePaths: Set<string>;
@@ -63,10 +65,11 @@ interface WorkspaceState {
   goBack: () => void;
   goForward: () => void;
   /** A file or folder moved from `oldPath` to `newPath` (rename, move):
-   *  call before selecting the new path, so history and remembered scroll
-   *  positions carry over rather than the new path counting as a new visit. */
+   *  the selection, history and remembered scroll positions follow it, for
+   *  the entry itself and everything inside it. */
   repointPath: (oldPath: string, newPath: string) => void;
-  /** A file or folder was deleted: forget it in history and scroll memory. */
+  /** A file or folder was deleted: forget it, and what was inside it, in the
+   *  selection, history and scroll memory. */
   forgetPath: (path: string) => void;
 }
 
@@ -132,11 +135,22 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
     goForward: () => step(1),
     repointPath: (oldPath, newPath) => {
       repointScrollPositions(oldPath, newPath);
-      set((state) => ({ fileHistory: repointHistory(state.fileHistory, oldPath, newPath) }));
+      const follow = (path: string | null) =>
+        path && isUnder(path, oldPath) ? newPath + path.slice(oldPath.length) : path;
+      set((state) => ({
+        fileHistory: repointHistory(state.fileHistory, oldPath, newPath),
+        selectedFilePath: follow(state.selectedFilePath),
+        selectedFolderPath: follow(state.selectedFolderPath),
+      }));
     },
     forgetPath: (path) => {
       forgetScrollPositions(path);
-      set((state) => ({ fileHistory: pruneHistory(state.fileHistory, path) }));
+      const keep = (selected: string | null) => (selected && isUnder(selected, path) ? null : selected);
+      set((state) => ({
+        fileHistory: pruneHistory(state.fileHistory, path),
+        selectedFilePath: keep(state.selectedFilePath),
+        selectedFolderPath: keep(state.selectedFolderPath),
+      }));
     },
   };
 });

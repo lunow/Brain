@@ -5,14 +5,17 @@ import { type Command, type KeyBinding } from "@codemirror/view";
  * Ctrl-Alt-Up grows the selection one step, Ctrl-Alt-Down takes
  * it back. The steps, each strictly larger than the selection it starts from:
  *
- *   1. the text inside the nearest quotes around it, then with the quotes
- *   2. the sentence
- *   3. the paragraph
- *   4. the whole document
+ *   1. the sentence inside the quote, when the quote holds more than one
+ *   2. the text inside the nearest quotes around it, then with the quotes
+ *   3. the sentence
+ *   4. the paragraph
+ *   5. the whole document
  *
- * A step that wouldn't grow the selection is skipped, so the first press
- * inside a quote selects its words and the first press outside one selects
- * the sentence. Ctrl rather than Mod on purpose: the same keys on Linux and
+ * Each press takes the smallest of these that grows the selection, so the
+ * first press inside a short quote selects its words, inside a long one the
+ * sentence the caret is in, and outside quotes the sentence. A sentence never
+ * ends inside a quote it doesn't belong to: `He said "Hi. Bye." and left.`
+ * is one sentence around the quote, and two inside it. Ctrl rather than Mod on purpose: the same keys on Linux and
  * macOS, as with Ctrl-Alt-Left/Right for switching files.
  */
 
@@ -60,15 +63,36 @@ export function quotePairs(text: string): [number, number][] {
 const LINE_PREFIX = /^\s*(?:(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?|#{1,6}\s+|>\s?)*/;
 const SENTENCE = /\S[^]*?(?:[.!?…]+["'“”»)\]]*(?=\s|$)|$)/g;
 
+/** The sentences of `text`, offset by `base`. One that goes on in lowercase
+ *  hadn't ended: `He said "Hi?" and left.`, `z.B. hier`. */
+function splitSentences(text: string, base = 0): Span[] {
+  const out: Span[] = [];
+  for (const m of text.matchAll(SENTENCE)) {
+    const t = m[0].trimEnd();
+    if (!t) continue;
+    const prev = out[out.length - 1];
+    if (prev && /^\p{Ll}/u.test(t)) prev.to = base + m.index + t.length;
+    else out.push({ from: base + m.index, to: base + m.index + t.length });
+  }
+  return out;
+}
+
 /** The sentences of one line, past any list, heading or quote marker. */
 export function sentencesOfLine(line: string): Span[] {
   const start = line.match(LINE_PREFIX)![0].length;
+  return splitSentences(line.slice(start), start);
+}
+
+/** Joins neighbouring sentences whose boundary falls inside a quote that lies
+ *  wholly within `[from, to]`: a full stop in a quotation doesn't end the
+ *  sentence quoting it. `quotes` are [open, close] in the sentences' offsets. */
+function mergeAcrossQuotes(sentences: Span[], quotes: [number, number][], from: number, to: number): Span[] {
+  const inner = quotes.filter(([o, c]) => o >= from && c < to);
   const out: Span[] = [];
-  SENTENCE.lastIndex = 0;
-  const rest = line.slice(start);
-  for (const m of rest.matchAll(SENTENCE)) {
-    const text = m[0].trimEnd();
-    if (text) out.push({ from: start + m.index, to: start + m.index + text.length });
+  for (const s of sentences) {
+    const prev = out[out.length - 1];
+    if (prev && inner.some(([o, c]) => o < prev.to && c >= prev.to)) prev.to = s.to;
+    else out.push({ ...s });
   }
   return out;
 }
@@ -101,21 +125,21 @@ export function expandRange(state: EditorState, range: SelectionRange): Span | n
   const para = paragraphAt(state, range.from);
   if (para && para.to >= range.to) {
     const text = state.doc.sliceString(para.from, para.to);
-    const quotes = quotePairs(text).flatMap(([o, c]) => [
-      { from: para.from + o + 1, to: para.from + c },
-      { from: para.from + o, to: para.from + c + 1 },
-    ]);
-    const quote = smallest(quotes, range);
-    if (quote) return quote;
-
+    const pairs = quotePairs(text).map(([o, c]): [number, number] => [para.from + o, para.from + c]);
+    const candidates: Span[] = [];
+    for (const [o, c] of pairs) {
+      candidates.push({ from: o + 1, to: c }, { from: o, to: c + 1 });
+      // The sentences inside the quote, when it holds more than one.
+      const inside = mergeAcrossQuotes(splitSentences(state.doc.sliceString(o + 1, c), o + 1), pairs, o + 1, c);
+      if (inside.length > 1) candidates.push(...inside);
+    }
     const line = state.doc.lineAt(range.from);
     if (line.to >= range.to) {
-      const sentence = smallest(
-        sentencesOfLine(line.text).map((s) => ({ from: line.from + s.from, to: line.from + s.to })),
-        range,
-      );
-      if (sentence) return sentence;
+      const sentences = sentencesOfLine(line.text).map((s) => ({ from: line.from + s.from, to: line.from + s.to }));
+      candidates.push(...mergeAcrossQuotes(sentences, pairs, line.from, line.to));
     }
+    const next = smallest(candidates, range);
+    if (next) return next;
     if (grows(para, range)) return para;
   }
   const all = { from: 0, to: state.doc.length };

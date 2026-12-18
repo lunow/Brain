@@ -151,8 +151,9 @@ export interface BuildResultGroupsParams {
   selectedFolderPath: string | null;
   selectedFilePath: string | null;
   writingMode: WritingMode;
+  /** The Workspaces column is shown: search every workspace. Hidden, the
+   *  search stays inside the open one (`selectedFolderPath`). */
   treeVisible: boolean;
-  fileListVisible: boolean;
 }
 
 function commandSectionGroups(params: BuildResultGroupsParams, trimmed: string): ResultGroup[] {
@@ -183,15 +184,27 @@ function rankedNavResults<T extends FolderResult | FileResult>(entries: T[], tri
     .map((x) => x.e);
 }
 
+/** Files inside `folder`, or all of them when no folder is open. */
+function filesWithin(files: FileResult[], folder: string | null): FileResult[] {
+  if (!folder) return files;
+  const prefix = folder.endsWith("/") ? folder : `${folder}/`;
+  return files.filter((f) => f.path.startsWith(prefix));
+}
+
 /**
  * Builds the sectioned, search-ranked result list shown in the palette:
  * matching commands (filtered by what's applicable given the current
  * selection/mode), then matching folders/files, or — with an empty query —
  * just the workspace roots. Pure and React-free so the ranking logic can be
  * unit-tested without mounting the component.
+ *
+ * How far it reaches follows the Workspaces column. Shown, the palette jumps
+ * anywhere: folders and files of every workspace. Hidden, the user is
+ * working inside one workspace, so only its files are offered, and no
+ * folders (opening one would switch what the Content column shows).
  */
 export function buildResultGroups(params: BuildResultGroupsParams): ResultGroup[] {
-  const { navIndex, treeVisible, fileListVisible } = params;
+  const { navIndex, treeVisible, selectedFolderPath } = params;
   const trimmed = params.query.trim();
   const result = commandSectionGroups(params, trimmed);
 
@@ -200,10 +213,9 @@ export function buildResultGroups(params: BuildResultGroupsParams): ResultGroup[
       const folders = rankedNavResults(navIndex?.folders ?? [], trimmed);
       if (folders.length) result.push({ label: "Folders", items: folders });
     }
-    if (fileListVisible) {
-      const files = rankedNavResults(navIndex?.files ?? [], trimmed);
-      if (files.length) result.push({ label: "Files", items: files });
-    }
+    const reachable = treeVisible ? (navIndex?.files ?? []) : filesWithin(navIndex?.files ?? [], selectedFolderPath);
+    const files = rankedNavResults(reachable, trimmed);
+    if (files.length) result.push({ label: "Files", items: files });
   } else if (treeVisible) {
     const rootFolders = (navIndex?.folders ?? []).filter((f) => f.path === f.rootPath);
     if (rootFolders.length) result.push({ label: "Folders", items: rootFolders });

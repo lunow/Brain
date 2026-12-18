@@ -38,10 +38,11 @@
      entire window surface (including the titlebar bar and the other
      columns) rather than just this scroll area. */
   overscroll-behavior: contain;
-  /* Lets table widgets break out to the full pane width (100cqw in
-     editor.css's .cm-mkTableContainer) regardless of the Narrow/Width/Full
-     measure applied to surrounding prose. */
-  container-type: inline-size;
+  /* Must not be a size container (container-type) for the tables inside to
+     measure with cqw: to resolve that unit WebKit lays this area out in the
+     middle of updating the page, when CodeMirror's new lines aren't there
+     yet, and the suddenly short content throws the scroll position back by
+     up to the whole document. --pane-width (usePaneWidth) replaces it. */
   /* Narrow, Width and Full shrink to fit the pane and never scroll
      sideways; only the A4 sheet keeps its width and scrolls (below). */
   overflow-x: hidden;
@@ -60,8 +61,11 @@
 
      The vertical margin is what makes it read as a page rather than as the
      pane's own background: without it the sheet starts flush under the
-     toolbar and runs off the bottom with no edge anywhere. */
-  margin: var(--page-margin-y) auto;
+     toolbar and runs off the bottom with no edge anywhere.
+
+     --typewriter-overscroll (useTypewriterOverscroll) is set on the A4 sheet
+     outside fullscreen too; see the fullscreen rule below. */
+  margin: calc(var(--typewriter-overscroll, 0px) + var(--page-margin-y)) auto;
   padding: var(--page-padding-y) var(--page-padding-x);
   background: var(--bg-panel);
   /* Always reads as a full sheet of paper — short documents shouldn't
@@ -79,7 +83,7 @@
    keeps none, since it has no width cap either. Both selectors weigh the
    same, so [data-centered] must stay after this to win.
 
-   --typewriter-overscroll (useTypewriterOverscroll) is a screenful of canvas
+   --typewriter-overscroll (useTypewriterOverscroll) is nearly a screenful of canvas
    above and below the sheet, so the sheet can be slid anywhere on screen
    like a piece of paper. It's margin, outside the sheet, so the paper keeps
    its own size; the min-heights below leave it out for the same reason. */
