@@ -221,8 +221,8 @@ async function handleCommand(cmd: string, args: Record<string, unknown>): Promis
       const dirPath = args.path as string;
       const dirents = await fs.readdir(dirPath, { withFileTypes: true });
       return dirents
-        .filter((d) => d.isDirectory() && !d.name.startsWith("."))
-        .map((d) => ({ name: d.name, path: path.join(dirPath, d.name), isDir: true }))
+        .filter((d) => (d.isDirectory() || (args.includeFiles && d.isFile())) && !d.name.startsWith("."))
+        .map((d) => ({ name: d.name, path: path.join(dirPath, d.name), isDir: d.isDirectory() }))
         .sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
     }
     case "list_all_folders": {

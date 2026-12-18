@@ -22,8 +22,8 @@ export interface MarkdownFileEntry {
   preview: string;
 }
 
-export function listDirChildren(path: string): Promise<DirEntryLite[]> {
-  return invoke("list_dir_children", { path });
+export function listDirChildren(path: string, includeFiles = false): Promise<DirEntryLite[]> {
+  return invoke("list_dir_children", { path, includeFiles });
 }
 
 /** Recursively lists every subfolder under `path`, at any depth — powers

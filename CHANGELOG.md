@@ -11,6 +11,9 @@ release is referred to as "Version N".
 
 - Enter glides to the end of the open file instead of jumping there.
 - `⌥⇧↑` and `⌥⇧↓` open the previous and next file in the same folder.
+- The Content column also lists files Brain can't open, greyed out, so you
+  can see everything a folder holds. They never show up in `⌘K` or with
+  `⌥⇧↑`/`⌥⇧↓`.
 - `⌘K` searches every workspace while the Workspaces column is shown, and
   only the open workspace's files while it's hidden.
 - `⌃⌥↑` inside a quote of several sentences selects the sentence first, then

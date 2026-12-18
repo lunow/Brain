@@ -15,7 +15,6 @@ import {
   isCsvPath,
   listMarkdownFiles,
   revealInFinder,
-  type DirEntryLite,
   type MarkdownFileEntry,
 } from "@/lib/tauri-commands";
 import { useWorkspaceStore } from "@/stores/workspace";
@@ -38,6 +37,55 @@ function depthVar(depth: number): CSSProperties {
   return { "--depth": depth } as CSSProperties;
 }
 
+
+/** What a folder holds besides its subfolders, in one name order: the files
+ *  Brain opens (from list_markdown_files) and, greyed out, everything else,
+ *  so the folder doesn't look emptier than it is. */
+type FileItem = { kind: "file"; file: MarkdownFileEntry } | { kind: "unsupported"; name: string; path: string };
+
+function useFolderListing(path: string, enabled = true) {
+  // Both queries stay disabled until the folder is open, so the tree only
+  // ever reads the directories the user actually unfolded.
+  const { data: children } = useQuery({
+    queryKey: ["dirChildren", path],
+    queryFn: () => listDirChildren(path, true),
+    enabled,
+    staleTime: 5_000,
+  });
+  const { data: files } = useQuery({
+    queryKey: ["markdownFiles", path, false],
+    // includePreview: false. Nothing renders MarkdownFileEntry.preview any
+    // more, and building it costs a full fs::read_to_string of every file in
+    // the folder — repaid on every autosave and every fs-watcher event,
+    // which invalidate ["markdownFiles"] wholesale.
+    queryFn: () => listMarkdownFiles(path, false, false, true),
+    enabled,
+  });
+  // Memoized: these re-sort through an Intl.Collator, and a folder row
+  // re-renders whenever its own selection or expand state changes.
+  const subfolders = useMemo(() => byName(children?.filter((c) => c.isDir)), [children]);
+  const items = useMemo((): FileItem[] => {
+    const supported = new Set((files ?? []).map((f) => f.path));
+    const named = [
+      ...(files ?? []).map((file) => ({ name: file.name, item: { kind: "file", file } as FileItem })),
+      ...(children ?? [])
+        .filter((c) => !c.isDir && !supported.has(c.path))
+        .map((c) => ({ name: c.name, item: { kind: "unsupported", name: c.name, path: c.path } as FileItem })),
+    ];
+    return byName(named).map((n) => n.item);
+  }, [children, files]);
+  return { subfolders, items, loaded: children !== undefined && files !== undefined };
+}
+
+function renderFileItems(items: FileItem[], depth: number) {
+  return items.map((item) =>
+    item.kind === "file" ? (
+      <TreeFileRow key={item.file.path} file={item.file} depth={depth} />
+    ) : (
+      <UnsupportedFileRow key={item.path} name={item.name} path={item.path} depth={depth} />
+    ),
+  );
+}
 
 /* --- Arrow-key navigation ---------------------------------------------
  * Walks the rendered rows rather than a parallel flattened model: the DOM
@@ -248,6 +296,28 @@ function TreeFileRow({ file, depth }: { file: MarkdownFileEntry; depth: number }
   );
 }
 
+/** A file Brain can't open: shown greyed out so the folder's contents are
+ *  all visible, but it can't be opened, dragged or reached with the arrow
+ *  keys (no data-tree-row). Its menu can still show it in the file manager. */
+function UnsupportedFileRow({ name, path, depth }: { name: string; path: string; depth: number }) {
+  return (
+    <ContextMenu items={[{ label: `Reveal in ${fileManagerName}`, onSelect: () => revealInFinder(path) }]}>
+      <div
+        className={styles.row}
+        style={depthVar(depth)}
+        data-unsupported=""
+        aria-disabled="true"
+        title={`${name} — can't be opened in Brain`}
+        onContextMenu={(e) => e.stopPropagation()}
+      >
+        <span className={styles.disclosureSpacer} />
+        <FileIcon className={styles.icon} />
+        <span className={styles.name}>{name}</span>
+      </div>
+    </ContextMenu>
+  );
+}
+
 function TreeFolderRow({ path, name, depth }: { path: string; name: string; depth: number }) {
   const isExpanded = useWorkspaceStore((s) => s.expandedFileTreePaths.has(path));
   const toggleExpanded = useWorkspaceStore((s) => s.toggleFileTreeExpanded);
@@ -258,23 +328,7 @@ function TreeFolderRow({ path, name, depth }: { path: string; name: string; dept
   const stopRename = useWorkspaceStore((s) => s.stopRename);
   const ops = useTreeOps();
 
-  // Both children queries stay disabled until the folder is open, so the
-  // tree only ever reads the directories the user actually unfolded.
-  const { data: children } = useQuery({
-    queryKey: ["dirChildren", path],
-    queryFn: () => listDirChildren(path),
-    enabled: isExpanded,
-    staleTime: 5_000,
-  });
-  const { data: files } = useQuery({
-    queryKey: ["markdownFiles", path, false],
-    // includePreview: false. Nothing renders MarkdownFileEntry.preview any
-    // more, and building it costs a full fs::read_to_string of every file in
-    // the folder — repaid on every autosave and every fs-watcher event,
-    // which invalidate ["markdownFiles"] wholesale.
-    queryFn: () => listMarkdownFiles(path, false, false, true),
-    enabled: isExpanded,
-  });
+  const { subfolders: sortedChildren, items: fileItems } = useFolderListing(path, isExpanded);
 
   // A folder is both a drag source (it can be moved into another folder) and
   // a drop target (things can be moved into it). The droppable ref goes on a
@@ -290,12 +344,6 @@ function TreeFolderRow({ path, name, depth }: { path: string; name: string; dept
     setNodeRef: setDragRef,
     isDragging,
   } = useDraggable({ id: `drag:${path}`, data: { kind: "folder", path } });
-
-  // Memoized for the same reason FileTree memoizes its own: these re-sort
-  // through an Intl.Collator, and a folder row re-renders whenever its own
-  // selection or expand state changes.
-  const sortedChildren = useMemo(() => byName(children), [children]);
-  const sortedFiles = useMemo(() => byName(files), [files]);
 
   const menuItems: ContextMenuEntry[] = [
     {
@@ -412,9 +460,7 @@ function TreeFolderRow({ path, name, depth }: { path: string; name: string; dept
           {sortedChildren.map((f) => (
             <TreeFolderRow key={f.path} path={f.path} name={f.name} depth={depth + 1} />
           ))}
-          {sortedFiles.map((file) => (
-            <TreeFileRow key={file.path} file={file} depth={depth + 1} />
-          ))}
+          {renderFileItems(fileItems, depth + 1)}
         </div>
       )}
     </div>
@@ -458,14 +504,7 @@ function FileTreeBody({ rootPath }: { rootPath: string }) {
     expandFileTreePaths(ancestors);
   }, [selectedFilePath, rootPath, expandFileTreePaths]);
 
-  const { data: children } = useQuery({
-    queryKey: ["dirChildren", rootPath],
-    queryFn: () => listDirChildren(rootPath),
-  });
-  const { data: files } = useQuery({
-    queryKey: ["markdownFiles", rootPath, false],
-    queryFn: () => listMarkdownFiles(rootPath, false, false, true),
-  });
+  const { subfolders, items: fileItems, loaded } = useFolderListing(rootPath);
 
   // Dropping onto the tree's own background moves an entry back up to the
   // workspace root — otherwise the only way out of a subfolder would be the
@@ -475,8 +514,6 @@ function FileTreeBody({ rootPath }: { rootPath: string }) {
     data: { kind: "folder", path: rootPath },
   });
 
-  const subfolders: DirEntryLite[] = useMemo(() => byName(children), [children]);
-  const sortedFiles: MarkdownFileEntry[] = useMemo(() => byName(files), [files]);
 
   const menuItems: ContextMenuEntry[] = [
     { label: "New File", onSelect: () => rootOps.createFile(rootPath) },
@@ -488,7 +525,7 @@ function FileTreeBody({ rootPath }: { rootPath: string }) {
 
   // Only an answer once both listings have actually resolved — otherwise the
   // first paint of every folder would flash an "empty" message.
-  const isEmpty = children !== undefined && files !== undefined && subfolders.length === 0 && sortedFiles.length === 0;
+  const isEmpty = loaded && subfolders.length === 0 && fileItems.length === 0;
 
   return (
     <ContextMenu items={menuItems}>
@@ -496,9 +533,7 @@ function FileTreeBody({ rootPath }: { rootPath: string }) {
         {subfolders.map((f) => (
           <TreeFolderRow key={f.path} path={f.path} name={f.name} depth={0} />
         ))}
-        {sortedFiles.map((file) => (
-          <TreeFileRow key={file.path} file={file} depth={0} />
-        ))}
+        {renderFileItems(fileItems, 0)}
         {isEmpty && <div className={styles.empty}>This folder is empty.</div>}
       </div>
     </ContextMenu>

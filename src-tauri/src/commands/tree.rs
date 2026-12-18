@@ -13,10 +13,13 @@ pub struct DirEntryLite {
 }
 
 /// Lists the immediate subdirectories of `path`, powering lazy expansion of
-/// the folder tree. Files are excluded here; the middle column lists them
-/// separately via `list_markdown_files`.
+/// the folder tree. With `include_files`, the other visible files are listed
+/// too (`is_dir: false`), so the tree can show what it can't open, greyed
+/// out; the files it does open come from `list_markdown_files`. A symlink to
+/// a directory is left out either way, as `collect_markdown_files` leaves it.
 #[tauri::command(async)]
-pub fn list_dir_children(path: String) -> Result<Vec<DirEntryLite>, String> {
+pub fn list_dir_children(path: String, include_files: Option<bool>) -> Result<Vec<DirEntryLite>, String> {
+    let include_files = include_files.unwrap_or(false);
     let dir = Path::new(&path);
     let read_dir = fs::read_dir(dir).map_err(|e| e.to_string())?;
 
@@ -24,17 +27,21 @@ pub fn list_dir_children(path: String) -> Result<Vec<DirEntryLite>, String> {
     for entry in read_dir {
         let entry = entry.map_err(|e| e.to_string())?;
         let name = entry.file_name().to_string_lossy().to_string();
-        if name.starts_with('.') || is_ignored_dir(&name) {
+        if name.starts_with('.') {
             continue;
         }
         let file_type = entry.file_type().map_err(|e| e.to_string())?;
-        if !file_type.is_dir() {
+        let is_dir = file_type.is_dir();
+        if is_dir && is_ignored_dir(&name) {
+            continue;
+        }
+        if !is_dir && (!include_files || (file_type.is_symlink() && entry.path().is_dir())) {
             continue;
         }
         entries.push(DirEntryLite {
             name,
             path: entry.path().to_string_lossy().to_string(),
-            is_dir: true,
+            is_dir,
         });
     }
 
@@ -144,11 +151,30 @@ mod tests {
         fs::create_dir_all(tmp.join(".hidden")).unwrap();
         File::create(tmp.join("notes.md")).unwrap();
 
-        let result = list_dir_children(tmp.to_string_lossy().to_string()).unwrap();
+        let result = list_dir_children(tmp.to_string_lossy().to_string(), None).unwrap();
         let names: Vec<String> = result.iter().map(|e| e.name.clone()).collect();
 
         assert_eq!(names, vec!["Apple", "banana"]);
         assert!(result.iter().all(|e| e.is_dir));
+
+        fs::remove_dir_all(&tmp).unwrap();
+    }
+
+    #[test]
+    fn lists_visible_files_too_when_asked() {
+        let tmp = std::env::temp_dir().join(format!("write-tree-files-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        fs::create_dir_all(tmp.join("sub")).unwrap();
+        File::create(tmp.join("photo.jpg")).unwrap();
+        File::create(tmp.join("notes.md")).unwrap();
+        File::create(tmp.join(".DS_Store")).unwrap();
+
+        let result = list_dir_children(tmp.to_string_lossy().to_string(), Some(true)).unwrap();
+        let listed: Vec<(String, bool)> = result.iter().map(|e| (e.name.clone(), e.is_dir)).collect();
+        assert_eq!(
+            listed,
+            vec![("notes.md".into(), false), ("photo.jpg".into(), false), ("sub".into(), true)]
+        );
 
         fs::remove_dir_all(&tmp).unwrap();
     }
@@ -178,7 +204,7 @@ mod tests {
         fs::create_dir_all(tmp.join("node_modules/some-package")).unwrap();
         File::create(tmp.join("node_modules/some-package/README.md")).unwrap();
 
-        let children = list_dir_children(tmp.to_string_lossy().to_string()).unwrap();
+        let children = list_dir_children(tmp.to_string_lossy().to_string(), None).unwrap();
         assert_eq!(
             children.iter().map(|e| e.name.clone()).collect::<Vec<_>>(),
             vec!["notes"]

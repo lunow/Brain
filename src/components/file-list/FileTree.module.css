@@ -70,6 +70,17 @@
 
 /* The row being dragged stays in place but dims, so the tree doesn't reflow
    under the cursor mid-drag. */
+/* A file Brain can't open (see UnsupportedFileRow): there to see, not to use. */
+.row[data-unsupported] {
+  color: var(--text-tertiary);
+  opacity: 0.6;
+  cursor: default;
+}
+
+.row[data-unsupported]:hover {
+  background: none;
+}
+
 .row[data-dragging="true"] {
   opacity: 0.4;
 }
