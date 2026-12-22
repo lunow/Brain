@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseFrontmatter } from "./frontmatterWidget";
+import { parseFrontmatter, setFrontmatterValue } from "./frontmatterWidget";
 
 describe("parseFrontmatter", () => {
   it("reads top-level key/value pairs and strips quotes", () => {
@@ -25,5 +25,50 @@ describe("parseFrontmatter", () => {
 
   it("handles an unclosed block", () => {
     expect(parseFrontmatter("---\nid: 1")).toEqual([{ key: "id", value: "1" }]);
+  });
+});
+
+describe("setFrontmatterValue", () => {
+  const src = [
+    "---",
+    'title: "Old"',
+    "tags: [a, b]",
+    "sources:",
+    "  - https://a.example",
+    "  - https://b.example",
+    "summary: |",
+    "  one",
+    "",
+    "  two",
+    "nested:",
+    "  x: 1",
+    "---",
+  ].join("\n");
+
+  it("keeps a quoted scalar quoted", () => {
+    expect(setFrontmatterValue(src, 0, "New")).toContain('title: "New"\ntags');
+  });
+
+  it("writes a flow list back as a flow list", () => {
+    expect(setFrontmatterValue(src, 1, "a\nb\nc, d")).toContain('tags: [a, b, "c, d"]');
+  });
+
+  it("writes a block list one item per line, dropping blank lines", () => {
+    const out = setFrontmatterValue(src, 2, "https://a.example\n\nhttps://c.example\n");
+    expect(out).toContain("sources:\n  - https://a.example\n  - https://c.example\nsummary: |");
+  });
+
+  it("keeps blank lines inside a block scalar", () => {
+    expect(parseFrontmatter(src)[3]).toEqual({ key: "summary", value: "one\n\ntwo" });
+    expect(setFrontmatterValue(src, 3, "one\n\nthree")).toContain("summary: |\n  one\n\n  three\nnested:");
+  });
+
+  it("leaves nested maps alone", () => {
+    expect(setFrontmatterValue(src, 4, "x: 2")).toBe(src);
+  });
+
+  it("turns a plain scalar with two lines into a list and quotes when needed", () => {
+    expect(setFrontmatterValue("---\na: 1\n---", 0, "x\ny: z")).toBe('---\na:\n  - x\n  - "y: z"\n---');
+    expect(setFrontmatterValue("---\na: 1\n---", 0, "")).toBe("---\na:\n---");
   });
 });

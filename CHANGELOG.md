@@ -19,6 +19,16 @@ release is referred to as "Version N".
 - `⌃⌥↑` inside a quote of several sentences selects the sentence first, then
   the whole quote, then the sentence around it, then the paragraph.
 
+**Frontmatter**
+
+- The frontmatter table has a quieter, matte look and stops at a fixed
+  height. A long list of sources scrolls inside it instead of pushing the
+  text down.
+- Values can be edited right in the table: click one, type, and Enter saves
+  it into the YAML in the style it was written in. Each line is one list
+  item; `⇧↩` starts a new one, Escape cancels. Clicking a key, or a nested
+  value, still opens the raw YAML.
+
 **Never losing text**
 
 - What you type is saved when you switch files, change mode, rename or move

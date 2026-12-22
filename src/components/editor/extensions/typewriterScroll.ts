@@ -142,11 +142,16 @@ export function typewriterScroll(getScrollParent: () => HTMLElement | null) {
 
 /** Keystroke-driven edits that belong to a typing flow. Everything else —
  *  clicks and keyboard cursor movement ("select.*", "move.*"), paste/drop,
- *  undo/redo, table-cell commits ("input.table", whose selection is stale —
- *  see tableWidget.ts), programmatic dispatches without a user event —
- *  ends the flow instead. */
+ *  undo/redo, table-cell and frontmatter-cell commits ("input.table",
+ *  "input.frontmatter", whose selection is stale — see tableWidget.ts),
+ *  programmatic dispatches without a user event — ends the flow instead. */
 function isTypingTransaction(tr: Transaction): boolean {
-  if (tr.isUserEvent("input.paste") || tr.isUserEvent("input.drop") || tr.isUserEvent("input.table")) {
+  if (
+    tr.isUserEvent("input.paste") ||
+    tr.isUserEvent("input.drop") ||
+    tr.isUserEvent("input.table") ||
+    tr.isUserEvent("input.frontmatter")
+  ) {
     return false;
   }
   return tr.isUserEvent("input") || tr.isUserEvent("delete");
