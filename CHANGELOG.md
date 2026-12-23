@@ -28,6 +28,8 @@ release is referred to as "Version N".
   it into the YAML in the style it was written in. Each line is one list
   item; `⇧↩` starts a new one, Escape cancels. Clicking a key, or a nested
   value, still opens the raw YAML.
+- A file opens with the cursor below its frontmatter, so the table shows
+  right away instead of the raw YAML.
 
 **Never losing text**
 

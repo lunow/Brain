@@ -34,3 +34,16 @@ export const frontmatterExtension: MarkdownConfig = {
   defineNodes: ["Frontmatter"],
   parseBlock: [frontmatterBlockParser],
 };
+
+/**
+ * Where the text after a leading frontmatter block starts (the line after
+ * its closing `---`), or 0 when the document has none. A freshly opened
+ * file puts the cursor here: at 0 it would sit inside the block, which
+ * shows the raw YAML instead of the table.
+ */
+export function afterFrontmatter(text: string): number {
+  if (!text.startsWith("---\n") && !text.startsWith("---\r\n")) return 0;
+  const close = /\r?\n---(\r?\n|$)/.exec(text.slice(3));
+  if (!close) return 0;
+  return Math.min(text.length, 3 + close.index + close[0].length);
+}

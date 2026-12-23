@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { afterFrontmatter } from "./frontmatter";
 import { parseFrontmatter, setFrontmatterValue } from "./frontmatterWidget";
 
 describe("parseFrontmatter", () => {
@@ -70,5 +71,18 @@ describe("setFrontmatterValue", () => {
   it("turns a plain scalar with two lines into a list and quotes when needed", () => {
     expect(setFrontmatterValue("---\na: 1\n---", 0, "x\ny: z")).toBe('---\na:\n  - x\n  - "y: z"\n---');
     expect(setFrontmatterValue("---\na: 1\n---", 0, "")).toBe("---\na:\n---");
+  });
+});
+
+describe("afterFrontmatter", () => {
+  it("points at the line after the closing fence", () => {
+    expect(afterFrontmatter("---\na: 1\n---\n# Hi")).toBe(13);
+    expect(afterFrontmatter("---\r\na: 1\r\n---\r\nx")).toBe(16);
+    expect(afterFrontmatter("---\na: 1\n---")).toBe(12);
+  });
+
+  it("is 0 without a closed frontmatter block", () => {
+    expect(afterFrontmatter("# Hi\n---\n")).toBe(0);
+    expect(afterFrontmatter("---\na: 1\n")).toBe(0);
   });
 });

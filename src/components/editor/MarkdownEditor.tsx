@@ -12,7 +12,7 @@ import { expandSelectionExtension, expandSelectionKeyBindings } from "./extensio
 import { pathLinkClickHandler } from "./extensions/pathLink";
 import { mdLinkClickHandler } from "./extensions/mdLink";
 import { pasteLinkHandler } from "./extensions/pasteLink";
-import { frontmatterExtension } from "./extensions/frontmatter";
+import { afterFrontmatter, frontmatterExtension } from "./extensions/frontmatter";
 import { editorTheme } from "./extensions/theme";
 import { reviewSuggestionsExtension, setSuggestionsEffect, type SuggestionAction } from "./extensions/reviewSuggestions";
 import { typewriterScroll } from "./extensions/typewriterScroll";
@@ -81,8 +81,12 @@ export function MarkdownEditor({
       if (reload) view.dispatch(reload);
     });
 
+    const text = documents.text(filePath) ?? "";
     const state = EditorState.create({
-      doc: documents.text(filePath) ?? "",
+      doc: text,
+      // Past the frontmatter, so it opens as a table rather than raw YAML.
+      // (CodeMirror counts a CRLF as one character.)
+      selection: { anchor: afterFrontmatter(text.replace(/\r\n?/g, "\n")) },
       extensions: [
         history(),
         keymap.of([
