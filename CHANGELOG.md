@@ -30,6 +30,9 @@ release is referred to as "Version N".
   value, still opens the raw YAML.
 - A file opens with the cursor below its frontmatter, so the table shows
   right away instead of the raw YAML.
+- Clicking just above or below the table, or on the canvas around the page,
+  puts the cursor below the frontmatter and leaves the table a table. A
+  click on a key opens the raw YAML at that line.
 
 **Never losing text**
 

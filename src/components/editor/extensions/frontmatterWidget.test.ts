@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { afterFrontmatter } from "./frontmatter";
+import { EditorState } from "@codemirror/state";
+import { afterFrontmatter, frontmatterClickGuard, openFrontmatterEvent } from "./frontmatter";
 import { parseFrontmatter, setFrontmatterValue } from "./frontmatterWidget";
 
 describe("parseFrontmatter", () => {
@@ -84,5 +85,22 @@ describe("afterFrontmatter", () => {
   it("is 0 without a closed frontmatter block", () => {
     expect(afterFrontmatter("# Hi\n---\n")).toBe(0);
     expect(afterFrontmatter("---\na: 1\n")).toBe(0);
+  });
+});
+
+describe("frontmatterClickGuard", () => {
+  const doc = "---\na: 1\n---\nBody text";
+  const start = EditorState.create({ doc, selection: { anchor: doc.length }, extensions: [frontmatterClickGuard] });
+
+  it("moves a stray click into the frontmatter below it", () => {
+    const tr = start.update({ selection: { anchor: 0 }, userEvent: "select.pointer" });
+    expect(tr.state.selection.main.head).toBe(13);
+  });
+
+  it("lets a click on a key, the keyboard, and clicks inside raw YAML through", () => {
+    expect(start.update({ selection: { anchor: 8 }, userEvent: openFrontmatterEvent }).state.selection.main.head).toBe(8);
+    expect(start.update({ selection: { anchor: 4 }, userEvent: "select" }).state.selection.main.head).toBe(4);
+    const raw = start.update({ selection: { anchor: 4 } }).state;
+    expect(raw.update({ selection: { anchor: 1 }, userEvent: "select.pointer" }).state.selection.main.head).toBe(1);
   });
 });

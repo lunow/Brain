@@ -1,3 +1,4 @@
+import { EditorState, type Text } from "@codemirror/state";
 import type { BlockParser, MarkdownConfig } from "@lezer/markdown";
 
 /**
@@ -47,3 +48,37 @@ export function afterFrontmatter(text: string): number {
   if (!close) return 0;
   return Math.min(text.length, 3 + close.index + close[0].length);
 }
+
+/** The leading frontmatter block of `doc`: its end (the closing fence's line
+ *  end) and where the text after it starts. Null without a closed block. */
+export function frontmatterRange(doc: Text): { to: number; after: number } | null {
+  if (doc.lines < 2 || doc.line(1).text !== "---") return null;
+  for (let n = 2; n <= doc.lines; n++) {
+    const line = doc.line(n);
+    if (line.text === "---") return { to: line.to, after: n < doc.lines ? doc.line(n + 1).from : line.to };
+  }
+  return null;
+}
+
+/** The userEvent of a click that is meant to open the raw frontmatter: a key
+ *  in the table, or a value too nested to edit there (frontmatterWidget). */
+export const openFrontmatterEvent = "select.frontmatter";
+
+/**
+ * While the frontmatter shows as a table, a click that only lands in it by
+ * being close — above the table, in the space below it, on the canvas
+ * around the page — puts the cursor on the first line after it instead of
+ * opening the raw YAML. The raw YAML stays a click on a key away, or the
+ * arrow keys from the text below; drag selections are left alone.
+ */
+export const frontmatterClickGuard = EditorState.transactionFilter.of((tr) => {
+  if (!tr.selection || tr.docChanged || !tr.isUserEvent("select.pointer")) return tr;
+  const main = tr.selection.main;
+  if (!main.empty) return tr;
+  const range = frontmatterRange(tr.startState.doc);
+  if (!range || main.head > range.to) return tr;
+  // Already editing the raw YAML: clicks inside it go where they land.
+  const before = tr.startState.selection.main;
+  if (before.from <= range.to) return tr;
+  return { selection: { anchor: range.after }, userEvent: "select.pointer", scrollIntoView: tr.scrollIntoView };
+});

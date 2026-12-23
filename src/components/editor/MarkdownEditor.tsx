@@ -12,7 +12,7 @@ import { expandSelectionExtension, expandSelectionKeyBindings } from "./extensio
 import { pathLinkClickHandler } from "./extensions/pathLink";
 import { mdLinkClickHandler } from "./extensions/mdLink";
 import { pasteLinkHandler } from "./extensions/pasteLink";
-import { afterFrontmatter, frontmatterExtension } from "./extensions/frontmatter";
+import { afterFrontmatter, frontmatterClickGuard, frontmatterExtension } from "./extensions/frontmatter";
 import { editorTheme } from "./extensions/theme";
 import { reviewSuggestionsExtension, setSuggestionsEffect, type SuggestionAction } from "./extensions/reviewSuggestions";
 import { typewriterScroll } from "./extensions/typewriterScroll";
@@ -98,6 +98,7 @@ export function MarkdownEditor({
         ]),
         expandSelectionExtension,
         markdown({ base: markdownLanguage, extensions: [GFM, frontmatterExtension] }),
+        frontmatterClickGuard,
         EditorView.lineWrapping,
         noOrphanPunctuation,
         livePreviewField,

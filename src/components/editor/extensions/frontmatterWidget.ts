@@ -1,5 +1,6 @@
 import { EditorView, WidgetType } from "@codemirror/view";
 import { findScrollParent } from "../scrollParent";
+import { openFrontmatterEvent } from "./frontmatter";
 
 export interface FrontmatterEntry {
   key: string;
@@ -200,8 +201,9 @@ let pendingScrollTop: number | null = null;
  * away) writes it back into the YAML in the style it was written in. Each
  * line is one list item; Shift+Enter starts a new one. Escape cancels.
  * Clicking a key — or a value too structured to edit here — puts the caret
- * in the block instead, which hands the raw YAML back for editing
- * (livePreview gates this widget on the selection).
+ * at the end of that entry's line instead, which hands the raw YAML back for
+ * editing (livePreview gates this widget on the selection). Any other click
+ * on or near the table leaves it a table (frontmatterClickGuard).
  */
 export class FrontmatterWidget extends WidgetType {
   constructor(private source: string) {
@@ -262,16 +264,31 @@ export class FrontmatterWidget extends WidgetType {
         td.classList.add("cm-mkFrontmatterEditable");
         attachValueEditing(td, entry.value, (value) => commit(index, value));
       }
+      for (const cell of entry.kind === "complex" ? [th, td] : [th]) {
+        cell.classList.add("cm-mkFrontmatterRaw");
+        cell.addEventListener("mousedown", (e) => {
+          if (e.button !== 0) return;
+          e.preventDefault();
+          const first = view.state.doc.lineAt(view.posAtDOM(container)).number;
+          const line = view.state.doc.line(Math.min(first + entry.start, view.state.doc.lines));
+          view.dispatch({ selection: { anchor: line.to }, userEvent: openFrontmatterEvent });
+          view.focus();
+        });
+      }
     });
 
     return container;
   }
 
-  // Edits inside a value cell are the widget's own; everywhere else CM6
-  // places the caret on click, which swaps the table for its source.
+  // Value edits and the clicks that open the raw YAML are the widget's own,
+  // as is its scrollbar; anywhere else CM6 places the caret, which
+  // frontmatterClickGuard moves below the block.
   ignoreEvent(event: Event) {
     const target = event.target as HTMLElement | null;
-    return !!target?.closest?.(".cm-mkFrontmatterEditable");
+    return (
+      !!target?.closest?.(".cm-mkFrontmatterEditable, .cm-mkFrontmatterRaw") ||
+      !!target?.classList?.contains("cm-mkFrontmatterScroll")
+    );
   }
 }
 
