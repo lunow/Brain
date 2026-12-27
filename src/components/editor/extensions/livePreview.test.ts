@@ -123,3 +123,38 @@ describe("hard breaks", () => {
     expect(visibleText(stateOf("Hello\\\n", 0))).toBe("Hello\\\n");
   });
 });
+
+/** Heading-related decorations on line 1: classes and hanging-mark text. */
+function headingDecos(state: EditorState): string[] {
+  const out: string[] = [];
+  state.field(livePreviewField).between(0, state.doc.line(1).to, (from, to, deco) => {
+    const spec = deco.spec as { class?: string; widget?: { text?: string; settled?: boolean } };
+    if (spec.class?.startsWith("cm-mkH")) out.push(spec.class);
+    else if (spec.widget?.text !== undefined) out.push(`hang:${spec.widget.text}:${spec.widget.settled ? "settled" : "typing"}`);
+    else if (!spec.class && !spec.widget && to > from) out.push("hidden");
+  });
+  return out.sort();
+}
+
+describe("heading marks", () => {
+  it("keeps a lone # visible, hung in the margin, without heading styling", () => {
+    expect(headingDecos(stateOf("#", 1))).toEqual(["hang:#:typing"]);
+    expect(headingDecos(stateOf("## ", 3))).toEqual(["hang:## :typing"]);
+  });
+
+  it("styles the heading once it has text, showing the marks while the caret is on it", () => {
+    expect(headingDecos(stateOf("## Title", 8))).toEqual([
+      "cm-mkH2",
+      "cm-mkHeadingLine cm-mkHeadingLine2",
+      "hang:## :settled",
+    ]);
+  });
+
+  it("hides the marks when the caret is elsewhere", () => {
+    expect(headingDecos(stateOf("# Title\n\nBody", 13))).toEqual([
+      "cm-mkH1",
+      "cm-mkHeadingLine cm-mkHeadingLine1",
+      "hidden",
+    ]);
+  });
+});

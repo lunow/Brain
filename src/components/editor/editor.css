@@ -107,6 +107,30 @@
   line-height: var(--leading-tight);
 }
 
+/* Heading marks ("## ") hang in the left margin (HangingMarkWidget in
+   extensions/livePreview.ts), so the heading text lines up with body text
+   and nothing shifts when they appear or vanish. Absolute positioning takes
+   them out of the line's flow at the spot they'd have started; the
+   transform then moves them their own width to the left. The gap to the
+   text is padding inside the mark, not part of the shift, so the mark ends
+   exactly at the text's left edge: CodeMirror measures a caret next to the
+   mark against it, and it lands where the first letter will be.
+   They inherit the heading's size, so "##" sits on the title's baseline. */
+.cm-mkHangingMark {
+  position: absolute;
+  transform: translateX(-100%);
+  padding-right: 0.3em;
+  white-space: pre;
+  font-weight: normal;
+  color: var(--text-tertiary);
+  cursor: text;
+}
+
+/* On a heading that already has its title: just a hint of the level. */
+.cm-mkHangingMarkSettled {
+  opacity: 0.6;
+}
+
 /* Paragraph spacing — see collectBlankLineDecorations in
    extensions/livePreview.ts for which line gets which class.
 

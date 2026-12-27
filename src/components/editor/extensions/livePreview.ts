@@ -22,7 +22,9 @@ import { autolinkHref } from "@/lib/notePaths";
  * text still places the cursor in the real text between them, and typing
  * markdown syntax by hand still works: as soon as a construct parses (e.g.
  * the closing `**`), its marks collapse immediately rather than waiting for
- * the cursor to leave the line. Toggling formatting on a selection (bold,
+ * the cursor to leave the line. Heading marks are the exception: they hang
+ * in the left margin (HangingMarkWidget), visible while being typed and
+ * while the caret is on the heading, so showing them never moves the text. Toggling formatting on a selection (bold,
  * italic) is expected to go through the Mod-b/Mod-i commands in
  * MarkdownEditor.tsx rather than requiring the marks to be manually typed
  * or deleted while hidden.
@@ -49,6 +51,42 @@ class HrWidget extends WidgetType {
   eq() {
     return true;
   }
+}
+
+/**
+ * Heading marks ("## ") drawn in the left margin instead of in the line, so
+ * the heading text starts at the same left edge as body text whether the
+ * marks are shown or not: typing "# " and then the title never shifts it.
+ * The widget replaces the marks' real document range, so the caret before
+ * or after them both sit at the line's left edge.
+ */
+class HangingMarkWidget extends WidgetType {
+  constructor(
+    readonly text: string,
+    /** Part of a heading with text, which already carries the styling. */
+    readonly settled: boolean,
+  ) {
+    super();
+  }
+  toDOM() {
+    const span = document.createElement("span");
+    span.className = this.settled ? "cm-mkHangingMark cm-mkHangingMarkSettled" : "cm-mkHangingMark";
+    span.setAttribute("aria-hidden", "true");
+    span.textContent = this.text.trimEnd();
+    return span;
+  }
+  eq(other: HangingMarkWidget) {
+    return other.text === this.text && other.settled === this.settled;
+  }
+  ignoreEvent() {
+    return false;
+  }
+}
+
+/** A heading line that holds nothing but its marks and spaces ("#", "## ",
+ *  "# #"): the writer is still typing it and hasn't written a title yet. */
+function isEmptyHeading(source: string): boolean {
+  return /^[#\s]*$/.test(source);
 }
 
 const HEADING_CLASS: Record<string, string> = {
@@ -299,6 +337,18 @@ function decorationsIn(state: EditorState, from: number, to: number): PendingDec
       }
 
       if (type in HEADING_CLASS) {
+        const line = state.doc.lineAt(node.from);
+        if (isEmptyHeading(state.doc.sliceString(node.from, line.to))) {
+          // Only marks so far ("#", "## "): not yet a heading to the writer,
+          // so no heading styling. The marks stay visible, hung in the left
+          // margin, so the caret already sits where the title will start.
+          pending.push({
+            from: node.from,
+            to: line.to,
+            deco: Decoration.replace({ widget: new HangingMarkWidget(state.doc.sliceString(node.from, line.to), false) }),
+          });
+          return false;
+        }
         pending.push({ from: node.from, to: node.to, deco: Decoration.mark({ class: HEADING_CLASS[type] }) });
         // Zero-length, at the line's start: CM6 requires a line decoration
         // to sit exactly there. isLine marks it for the sort below, which
@@ -317,7 +367,17 @@ function decorationsIn(state: EditorState, from: number, to: number): PendingDec
       if (type === "HeaderMark") {
         let end = node.to;
         if (state.doc.sliceString(end, end + 1) === " ") end += 1;
-        pending.push({ from: node.from, to: end, deco: Decoration.replace({}) });
+        const line = state.doc.lineAt(node.from);
+        // The opening marks hang in the left margin, out of the text's flow,
+        // shown faintly while the caret is on the line (to see and change the
+        // level) and hidden otherwise. Either way the title never moves.
+        const opening = state.doc.sliceString(line.from, node.from).trim() === "";
+        if (opening && isLineRangeActive(state, line.from, line.to)) {
+          const text = state.doc.sliceString(node.from, end);
+          pending.push({ from: node.from, to: end, deco: Decoration.replace({ widget: new HangingMarkWidget(text, true) }) });
+        } else {
+          pending.push({ from: node.from, to: end, deco: Decoration.replace({}) });
+        }
         return;
       }
 
