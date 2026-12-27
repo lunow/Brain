@@ -14,6 +14,7 @@ import {
   listDirChildren,
   isCsvPath,
   listMarkdownFiles,
+  openWindow,
   revealInFinder,
   type MarkdownFileEntry,
 } from "@/lib/tauri-commands";
@@ -232,6 +233,12 @@ function TreeFileRow({ file, depth }: { file: MarkdownFileEntry; depth: number }
   }, [isSelected]);
 
   const menuItems: ContextMenuEntry[] = [
+    {
+      label: "Open in New Window",
+      onSelect: () =>
+        void openWindow({ file: file.path, folder: useWorkspaceStore.getState().selectedFolderPath }).catch(() => {}),
+    },
+    "separator",
     { label: "Rename", onSelect: () => startRename(file.path) },
     { label: "Duplicate", onSelect: () => ops.duplicate(file.path) },
     { label: `Reveal in ${fileManagerName}`, onSelect: () => revealInFinder(file.path) },

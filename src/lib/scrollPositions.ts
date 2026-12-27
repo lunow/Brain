@@ -22,21 +22,31 @@ function isPosition(value: unknown): value is ScrollPosition {
   );
 }
 
-/** Insertion order is recency order: a save deletes and re-adds its key. */
+/** Insertion order is recency order: a save deletes and re-adds its key.
+ *  Read afresh by every call: other windows write to the same map, and
+ *  saving a copy this window read earlier would undo what they stored. */
 let cache: Map<string, ScrollPosition> | null = null;
 
 function positions(): Map<string, ScrollPosition> {
-  if (cache) return cache;
+  let raw: string | null;
+  let legacyRaw: string | null;
+  try {
+    raw = localStorage.getItem(STORAGE_KEY);
+    legacyRaw = raw ? null : localStorage.getItem(LEGACY_STORAGE_KEY);
+  } catch {
+    // No storage: this window's own memory is all there is.
+    cache ??= new Map();
+    return cache;
+  }
   cache = new Map();
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as Record<string, unknown>;
       for (const [path, value] of Object.entries(parsed)) {
         if (isPosition(value)) cache.set(path, value);
       }
     } else {
-      const legacy = JSON.parse(localStorage.getItem(LEGACY_STORAGE_KEY) ?? "null") as {
+      const legacy = JSON.parse(legacyRaw ?? "null") as {
         path?: unknown;
         pos?: unknown;
         offset?: unknown;

@@ -79,6 +79,8 @@ export interface CommandContext {
   toggleTreeVisible: () => void;
   toggleFileListVisible: () => void;
   toggleRightSidebarVisible: () => void;
+  /** The open file, else the last one in the history, in a new window. */
+  openInNewWindow: () => void;
   setWidthPreset: (preset: WidthPreset) => void;
   /** Already bound to the current selected file. */
   requestExport: (kind: ExportKind) => void;
@@ -93,13 +95,21 @@ export interface CommandContext {
 export function buildCommands(ctx: CommandContext): CommandResult[] {
   return [
     { type: "command", id: "new-file", section: "Create", label: "New File", hint: "⌘N", run: ctx.createFile },
-    { type: "command", id: "new-folder", section: "Create", label: "New Folder", hint: "⇧⌘N", run: ctx.createFolder },
+    { type: "command", id: "new-folder", section: "Create", label: "New Folder", hint: "⌥⌘N", run: ctx.createFolder },
     { type: "command", id: "add-root", section: "Create", label: "Add Folder to Workspace…", hint: "⌘O", run: ctx.addRoot },
     { type: "command", id: "rename-file", section: "Create", label: "Rename File", hint: "⇧⌘R", run: ctx.renameFile },
     { type: "command", id: "mode-ideate", section: "Mode", label: "Ideate Mode", hint: "⌘1", run: () => ctx.setWritingMode("ideate") },
     { type: "command", id: "mode-explore", section: "Mode", label: "Explore Mode", hint: "⌘2", run: () => ctx.setWritingMode("explore") },
     { type: "command", id: "mode-write", section: "Mode", label: "Write Mode", hint: "⌘3", run: () => ctx.setWritingMode("write") },
     { type: "command", id: "mode-review", section: "Mode", label: "Review Mode", hint: "⌘4", run: () => ctx.setWritingMode("review") },
+    {
+      type: "command",
+      id: "open-in-window",
+      section: "View",
+      label: "Open in New Window",
+      hint: "⇧⌘N",
+      run: ctx.openInNewWindow,
+    },
     {
       type: "command",
       id: "toggle-folders",

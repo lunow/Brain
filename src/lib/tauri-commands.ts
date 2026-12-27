@@ -48,6 +48,13 @@ export function readFile(path: string): Promise<string> {
   return invoke("read_file", { path });
 }
 
+/** Opens a window (src-tauri/src/windows.rs): a new one on `file`, shown
+ *  in `folder` (the workspace it came from), or with `label` one reopened at
+ *  launch. Resolves to the window's label. */
+export function openWindow(options: { file?: string; folder?: string | null; label?: string }): Promise<string> {
+  return invoke("open_window", { file: options.file ?? null, folder: options.folder ?? null, label: options.label ?? null });
+}
+
 export function writeFile(path: string, content: string): Promise<void> {
   return invoke("write_file", { path, content });
 }

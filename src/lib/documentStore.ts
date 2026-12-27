@@ -97,6 +97,8 @@ export class DocumentStore {
   constructor(
     private io: DocumentIO,
     private storage: () => StashStorage | null,
+    /** Keys this store stashes under: one per window (lib/windowRole.ts). */
+    private stashPrefix: string = STASH_PREFIX,
   ) {}
 
   // --- reading -----------------------------------------------------------
@@ -336,6 +338,31 @@ export class DocumentStore {
     }
   }
 
+  /**
+   * Another window renamed, moved (`newPath`) or deleted (null) `path`, which
+   * this store may have open too. Its documents follow, so a save here goes
+   * to the new place rather than bringing the old file back. Unsaved text
+   * for a deleted file is kept, like any other unsaved text: it's saved,
+   * and the file comes back with it, rather than dropped.
+   */
+  followRelocation(path: string, newPath: string | null): void {
+    for (const doc of this.under(path)) {
+      if (newPath === null) {
+        if (doc.source !== null) continue;
+        this.docs.delete(doc.path);
+        doc.base = null;
+        continue;
+      }
+      const wasStashed = doc.stashed;
+      this.unstash(doc);
+      this.docs.delete(doc.path);
+      doc.path = newPath + doc.path.slice(path.length);
+      this.docs.set(doc.path, doc);
+      if (wasStashed) this.stash(doc);
+    }
+    this.changed();
+  }
+
   // --- stash -------------------------------------------------------------
 
   /** Takes up the text a previous run couldn't save. It goes into its file
@@ -345,11 +372,11 @@ export class DocumentStore {
     if (!storage) return;
     const keys = Array.from({ length: storage.length }, (_, i) => storage.key(i));
     for (const key of keys) {
-      if (!key?.startsWith(STASH_PREFIX)) continue;
+      if (!key?.startsWith(this.stashPrefix)) continue;
       try {
         const { base, text } = JSON.parse(storage.getItem(key) ?? "") as { base?: unknown; text?: unknown };
         if (typeof text !== "string") continue;
-        const doc = this.docFor(key.slice(STASH_PREFIX.length));
+        const doc = this.docFor(key.slice(this.stashPrefix.length));
         if (doc.source !== null) continue;
         doc.base = typeof base === "string" ? base : null;
         doc.source = text;
@@ -365,7 +392,7 @@ export class DocumentStore {
   private stash(doc: Doc): boolean {
     const storage = this.storage();
     if (!storage) return false;
-    const key = STASH_PREFIX + doc.path;
+    const key = this.stashPrefix + doc.path;
     const text = textOf(doc);
     // Without the base if there's no room for both: it only serves to tell
     // whether the file changed in between, and without it we ask.
@@ -385,7 +412,7 @@ export class DocumentStore {
     if (!doc.stashed) return;
     doc.stashed = false;
     try {
-      this.storage()?.removeItem(STASH_PREFIX + doc.path);
+      this.storage()?.removeItem(this.stashPrefix + doc.path);
     } catch {
       // Comes up again at the next launch, where it matches the file.
     }

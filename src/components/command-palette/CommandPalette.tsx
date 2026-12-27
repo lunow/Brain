@@ -9,7 +9,7 @@ import {
 } from "@/lib/tauri-commands";
 import { useUiStore } from "@/stores/ui";
 import { useAppearanceStore } from "@/stores/appearance";
-import { useWorkspaceStore } from "@/stores/workspace";
+import { openCurrentInNewWindow, useWorkspaceStore } from "@/stores/workspace";
 import { useFileOperations } from "@/hooks/useFileOperations";
 import { useExport } from "@/hooks/useExport";
 import { useListKeyboardNav } from "@/hooks/useListKeyboardNav";
@@ -122,6 +122,7 @@ export function CommandPalette() {
         toggleTreeVisible,
         toggleFileListVisible,
         toggleRightSidebarVisible,
+        openInNewWindow: openCurrentInNewWindow,
         setWidthPreset,
         requestExport: (kind) => requestExport(kind, selectedFilePath),
       }),

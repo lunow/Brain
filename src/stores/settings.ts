@@ -8,6 +8,8 @@ interface SettingsState {
 
   /** Loads persisted settings once at app start. */
   hydrate: () => Promise<void>;
+  /** Reads them again: another window may have changed them. */
+  refresh: () => Promise<void>;
   /** Updates local state immediately and persists in the background. */
   updateSettings: (patch: Partial<Pick<SettingsState, "openrouterApiKey" | "defaultModel">>) => void;
 }
@@ -27,6 +29,11 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
       defaultModel: settings.defaultModel || DEFAULT_MODEL,
       loaded: true,
     });
+  },
+
+  refresh: async () => {
+    const settings: AppSettings = await getSettings();
+    set({ openrouterApiKey: settings.openrouterApiKey, defaultModel: settings.defaultModel || DEFAULT_MODEL, loaded: true });
   },
 
   updateSettings: (patch) => {

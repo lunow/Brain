@@ -3,6 +3,7 @@ import { createFile, createFolder, deleteEntry, duplicateEntry, moveEntry, renam
 import { documents } from "@/lib/documents";
 import { useUiStore } from "@/stores/ui";
 import { useWorkspaceStore } from "@/stores/workspace";
+import { announceRelocation } from "./useWindowSync";
 
 function parentDirOf(path: string): string {
   const idx = path.lastIndexOf("/");
@@ -16,6 +17,7 @@ function relocate(path: string, operation: () => Promise<string | null>) {
     const { repointPath, forgetPath } = useWorkspaceStore.getState();
     if (newPath === null) forgetPath(path);
     else repointPath(path, newPath);
+    announceRelocation(path, newPath);
   });
 }
 

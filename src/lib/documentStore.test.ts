@@ -280,3 +280,39 @@ describe("DocumentStore", () => {
     expect(serialize).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("DocumentStore across windows", () => {
+  it("saves to the new path when another window renamed the file", async () => {
+    const editor = await openEditor();
+    editor.edit("one two");
+    // The other window renamed it on disk, then told this one.
+    disk.files.set("/w/b.md", disk.files.get(A)!);
+    disk.files.delete(A);
+    store.followRelocation(A, "/w/b.md");
+    await tick(SAVE_DELAY_MS);
+    expect(disk.files.get("/w/b.md")).toBe("one two");
+    expect(disk.files.has(A)).toBe(false);
+  });
+
+  it("forgets a deleted file with nothing unsaved, keeps unsaved text", async () => {
+    await store.open(A);
+    store.followRelocation(A, null);
+    expect(store.text(A)).toBeNull();
+
+    const editor = await openEditor();
+    editor.edit("keep me");
+    store.followRelocation(A, null);
+    expect(store.text(A)).toBe("keep me");
+  });
+
+  it("recovers only its own window's stash", async () => {
+    storage.setItem("write:unsaved@doc-2:" + A, JSON.stringify({ base: "one", text: "theirs" }));
+    const mine = new DocumentStore(disk.io, () => storage);
+    mine.recover();
+    expect(mine.text(A)).toBeNull();
+
+    const other = new DocumentStore(disk.io, () => storage, "write:unsaved@doc-2:");
+    other.recover();
+    expect(other.text(A)).toBe("theirs");
+  });
+});

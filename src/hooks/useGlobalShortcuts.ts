@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { useWorkspaceStore } from "@/stores/workspace";
+import { openCurrentInNewWindow, useWorkspaceStore } from "@/stores/workspace";
 import { useUiStore, hasRightSidebar } from "@/stores/ui";
 import { useAppearanceStore } from "@/stores/appearance";
 import { useFileOperations } from "./useFileOperations";
@@ -28,7 +28,8 @@ async function openSiblingFile(direction: -1 | 1) {
 }
 
 /**
- * Cmd+K (jump-to-anything command palette), Cmd+N/Shift+N (new file/folder),
+ * Cmd+K (jump-to-anything command palette), Cmd+N/Alt+Cmd+N (new file/folder),
+ * Shift+Cmd+N (the open file, else the last one in the history, in a new window),
  * Cmd+W (close file), Shift+Cmd+R (rename selected file, else folder), Cmd+1/2/3/4 (writing mode:
  * Ideate/Explore/Write/Review), Cmd+Shift+1/2/3/4 (width presets: Narrow/Width/Full/Page), Cmd+D/Shift+Cmd+D (toggle Workspaces/
  * Content columns), Cmd+J (toggle right sidebar, in the modes that have one), Shift+Cmd+F (toggle fullscreen),
@@ -144,9 +145,13 @@ export function useGlobalShortcuts() {
       if (key === "k") {
         e.preventDefault();
         toggleCommandPalette();
-      } else if (key === "n" && e.shiftKey) {
+      } else if (e.code === "KeyN" && e.altKey) {
+        // e.code: with Option held, macOS reports e.key as "˜".
         e.preventDefault();
         if (selectedFolderPath) createFolderMutation.mutate(selectedFolderPath);
+      } else if (key === "n" && e.shiftKey) {
+        e.preventDefault();
+        openCurrentInNewWindow();
       } else if (key === "n") {
         e.preventDefault();
         if (selectedFolderPath) createFileMutation.mutate(selectedFolderPath);

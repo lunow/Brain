@@ -1,7 +1,8 @@
 import { useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { commitActiveEdit, documents } from "@/lib/documents";
+import { adoptOrphanedStashes, commitActiveEdit, documents } from "@/lib/documents";
+import { unregisterOpenWindow } from "@/lib/windowRole";
 import { useUiStore } from "@/stores/ui";
 import { useWorkspaceStore } from "@/stores/workspace";
 
@@ -11,6 +12,9 @@ export function useSafeguardDocuments() {
 
   useEffect(() => {
     documents.onSaved = () => void queryClient.invalidateQueries({ queryKey: ["markdownFiles"] });
+    // This window's own stash (lib/windowRole.ts); the main window also
+    // takes over what closed windows left behind (lib/documents.ts).
+    adoptOrphanedStashes();
     documents.recover();
 
     // Store subscribers run before React re-renders, so the editor being
@@ -42,6 +46,8 @@ export function useSafeguardDocuments() {
     const unlistenPromise = getCurrentWindow().onCloseRequested(async (event) => {
       commitActiveEdit();
       if (!(await documents.flushForExit())) event.preventDefault();
+      // Closed by the user rather than by quitting: not reopened at launch.
+      else unregisterOpenWindow();
     });
 
     return () => {

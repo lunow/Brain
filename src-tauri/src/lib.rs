@@ -1,6 +1,7 @@
 mod cli;
 mod commands;
 mod watcher;
+mod windows;
 
 use std::sync::Mutex;
 use tauri::{Emitter, Manager};
@@ -57,6 +58,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             get_launch_folder,
+            windows::open_window,
             commands::tree::list_dir_children,
             commands::tree::list_all_folders,
             commands::tree::get_folder_stats,

@@ -14,6 +14,7 @@ function ctx(overrides: Partial<CommandContext> = {}): CommandContext {
     toggleTreeVisible: () => {},
     toggleFileListVisible: () => {},
     toggleRightSidebarVisible: () => {},
+    openInNewWindow: () => {},
     customColorsEnabled: false,
     toggleCustomColors: () => {},
     openSettings: () => {},

@@ -1,20 +1,26 @@
 import { create } from "zustand";
 import { EMPTY_HISTORY, pruneHistory, pushHistory, repointHistory, stepHistory, type FileHistory } from "@/lib/fileHistory";
 import { forgetScrollPositions, repointScrollPositions } from "@/lib/scrollPositions";
+import { openWindow } from "@/lib/tauri-commands";
+import { storageKey, windowInit } from "@/lib/windowRole";
 
 /* The folder and file open when the app last closed, so a restart lands on
-   the same page. localStorage like the panel layout: per machine. */
-const LAST_OPENED_STORAGE_KEY = "write:lastOpened";
+   the same page. localStorage like the panel layout: per machine, and per
+   window (lib/windowRole.ts). */
+const LAST_OPENED_STORAGE_KEY = storageKey("write:lastOpened");
 
 interface LastOpened {
   folder: string | null;
   file: string | null;
 }
 
+/** What a window just opened starts on, until it has opened something of its own. */
+const opening: LastOpened = { folder: windowInit.folder, file: windowInit.file };
+
 function loadLastOpened(): LastOpened {
   try {
     const raw = localStorage.getItem(LAST_OPENED_STORAGE_KEY);
-    if (!raw) return { folder: null, file: null };
+    if (!raw) return opening;
     const parsed = JSON.parse(raw) as Partial<LastOpened>;
     return {
       folder: typeof parsed.folder === "string" ? parsed.folder : null,
@@ -168,3 +174,18 @@ useWorkspaceStore.subscribe((state, prev) => {
   if (state.selectedFolderPath === prev.selectedFolderPath && state.selectedFilePath === prev.selectedFilePath) return;
   saveLastOpened({ folder: state.selectedFolderPath, file: state.selectedFilePath });
 });
+
+/** What ⇧⌘N puts in a new window: the open file, or with none open (after
+ *  ⌘W) the one the history is on, falling back to the last one opened —
+ *  with the workspace it was opened in, for the new window's columns. */
+export function fileForNewWindow(): { file: string; folder: string | null } | null {
+  const { selectedFilePath, selectedFolderPath, fileHistory } = useWorkspaceStore.getState();
+  if (selectedFilePath) return { file: selectedFilePath, folder: selectedFolderPath };
+  return fileHistory.entries[fileHistory.index] ?? fileHistory.entries[fileHistory.entries.length - 1] ?? null;
+}
+
+/** ⇧⌘N, and the palette's "Open in New Window". */
+export function openCurrentInNewWindow() {
+  const target = fileForNewWindow();
+  if (target) void openWindow(target).catch(() => {});
+}

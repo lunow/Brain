@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import type { EditorView } from "@codemirror/view";
 import { glideToEnd } from "@/components/editor/glideToEnd";
+import { isMainWindow, storageKey } from "@/lib/windowRole";
 
 export type WidthPreset = "narrow" | "normal" | "full" | "a4";
 export type WritingMode = "ideate" | "explore" | "write" | "review";
@@ -31,6 +32,13 @@ export const RIGHT_SIDEBAR_WIDTH_MAX = 560;
    who has ever resized a column. */
 const PANEL_WIDTHS_STORAGE_KEY = "write:panelWidths:v3";
 
+/* Each window remembers its own layout (lib/windowRole.ts). One that has
+   none yet starts from the main window's widths and measure, so a new
+   window looks like the one it came from. */
+function readOwnOrMain(base: string): string | null {
+  return localStorage.getItem(storageKey(base)) ?? localStorage.getItem(base);
+}
+
 interface PanelWidths {
   tree: number;
   fileList: number;
@@ -45,7 +53,7 @@ const DEFAULT_PANEL_WIDTHS: PanelWidths = { tree: 280, fileList: 320, rightSideb
 
 function loadPanelWidths(): PanelWidths {
   try {
-    const raw = localStorage.getItem(PANEL_WIDTHS_STORAGE_KEY);
+    const raw = readOwnOrMain(PANEL_WIDTHS_STORAGE_KEY);
     if (!raw) return DEFAULT_PANEL_WIDTHS;
     return { ...DEFAULT_PANEL_WIDTHS, ...JSON.parse(raw) };
   } catch {
@@ -55,7 +63,7 @@ function loadPanelWidths(): PanelWidths {
 
 function savePanelWidths(widths: PanelWidths) {
   try {
-    localStorage.setItem(PANEL_WIDTHS_STORAGE_KEY, JSON.stringify(widths));
+    localStorage.setItem(storageKey(PANEL_WIDTHS_STORAGE_KEY), JSON.stringify(widths));
   } catch {
     // Storage unavailable (e.g. private mode) — widths just won't persist.
   }
@@ -69,7 +77,7 @@ const WIDTH_PRESETS: WidthPreset[] = ["narrow", "normal", "full", "a4"];
  *  under the same measure. */
 function loadWidthPreset(): WidthPreset {
   try {
-    const raw = localStorage.getItem(WIDTH_PRESET_STORAGE_KEY);
+    const raw = readOwnOrMain(WIDTH_PRESET_STORAGE_KEY);
     return WIDTH_PRESETS.includes(raw as WidthPreset) ? (raw as WidthPreset) : "normal";
   } catch {
     return "normal";
@@ -78,7 +86,7 @@ function loadWidthPreset(): WidthPreset {
 
 function saveWidthPreset(preset: WidthPreset) {
   try {
-    localStorage.setItem(WIDTH_PRESET_STORAGE_KEY, preset);
+    localStorage.setItem(storageKey(WIDTH_PRESET_STORAGE_KEY), preset);
   } catch {
     // Storage unavailable — the preset just won't persist.
   }
@@ -92,11 +100,14 @@ interface PanelVisibility {
   rightSidebar: boolean;
 }
 
-const DEFAULT_PANEL_VISIBILITY: PanelVisibility = { tree: true, fileList: true, rightSidebar: true };
+/* A new window opens on just its file: the columns are a shortcut away. */
+const DEFAULT_PANEL_VISIBILITY: PanelVisibility = isMainWindow
+  ? { tree: true, fileList: true, rightSidebar: true }
+  : { tree: false, fileList: false, rightSidebar: false };
 
 function loadPanelVisibility(): PanelVisibility {
   try {
-    const raw = localStorage.getItem(PANEL_VISIBILITY_STORAGE_KEY);
+    const raw = localStorage.getItem(storageKey(PANEL_VISIBILITY_STORAGE_KEY));
     if (!raw) return DEFAULT_PANEL_VISIBILITY;
     return { ...DEFAULT_PANEL_VISIBILITY, ...JSON.parse(raw) };
   } catch {
@@ -106,7 +117,7 @@ function loadPanelVisibility(): PanelVisibility {
 
 function savePanelVisibility(visibility: PanelVisibility) {
   try {
-    localStorage.setItem(PANEL_VISIBILITY_STORAGE_KEY, JSON.stringify(visibility));
+    localStorage.setItem(storageKey(PANEL_VISIBILITY_STORAGE_KEY), JSON.stringify(visibility));
   } catch {
     // Storage unavailable (e.g. private mode) — visibility just won't persist.
   }
@@ -166,7 +177,10 @@ interface UiState {
   setRightSidebarWidth: (width: number) => void;
 
   /** Show/hide the tree, file list, and right sidebar columns entirely
-   *  (distinct from their widths above). Persisted to localStorage. */
+   *  (distinct from their widths above). Persisted to localStorage.
+   *  The toggles do nothing in fullscreen: the columns are hidden there
+   *  anyway, so a change would go unseen and only surprise on leaving it.
+   *  Remembered per window; a new window starts with all three hidden. */
   treeVisible: boolean;
   toggleTreeVisible: () => void;
   fileListVisible: boolean;
@@ -242,18 +256,21 @@ export const useUiStore = create<UiState>((set, get) => ({
 
   treeVisible: initialPanelVisibility.tree,
   toggleTreeVisible: () => {
+    if (get().fullscreenActive) return;
     set((state) => ({ treeVisible: !state.treeVisible }));
     const { treeVisible, fileListVisible, rightSidebarVisible } = get();
     savePanelVisibility({ tree: treeVisible, fileList: fileListVisible, rightSidebar: rightSidebarVisible });
   },
   fileListVisible: initialPanelVisibility.fileList,
   toggleFileListVisible: () => {
+    if (get().fullscreenActive) return;
     set((state) => ({ fileListVisible: !state.fileListVisible }));
     const { treeVisible, fileListVisible, rightSidebarVisible } = get();
     savePanelVisibility({ tree: treeVisible, fileList: fileListVisible, rightSidebar: rightSidebarVisible });
   },
   rightSidebarVisible: initialPanelVisibility.rightSidebar,
   toggleRightSidebarVisible: () => {
+    if (get().fullscreenActive) return;
     set((state) => ({ rightSidebarVisible: !state.rightSidebarVisible }));
     const { treeVisible, fileListVisible, rightSidebarVisible } = get();
     savePanelVisibility({ tree: treeVisible, fileList: fileListVisible, rightSidebar: rightSidebarVisible });

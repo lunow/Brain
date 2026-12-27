@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { listen } from "@tauri-apps/api/event";
 import { addRootFolder, getLaunchFolder } from "@/lib/tauri-commands";
 import { useWorkspaceStore } from "@/stores/workspace";
+import { isMainWindow } from "@/lib/windowRole";
 
 /** Handles `brain <folder>` typed in a terminal: adds the folder as a
  *  workspace root — a no-op if it's already one, since `add_root_folder` is
@@ -18,6 +19,9 @@ export function useCliOpenFolder() {
   const queryClient = useQueryClient();
 
   useEffect(() => {
+    // `brain <folder>` goes to the main window; every window would hear the
+    // event otherwise and add the folder once each.
+    if (!isMainWindow) return;
     async function openFolder(path: string) {
       await addRootFolder(path);
       await queryClient.invalidateQueries({ queryKey: ["workspaceRoots"] });
