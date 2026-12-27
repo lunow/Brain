@@ -4,9 +4,11 @@
 #
 #   ln -s /Applications/Brain.app/Contents/Resources/bin/brain /usr/local/bin/brain
 #
-# `brain <folder>` adds (or switches to) that folder as a workspace; `brain`
-# alone just opens the app. If Brain is already running, the new process
-# hands the folder over via the single-instance plugin and exits.
+# `brain <folder>` adds (or switches to) that folder as a workspace, in the
+# window used last; `brain -n <folder>` opens it in a new window; `brain`
+# alone just opens the app (`brain -n`: a new window). If Brain is already
+# running, the new process hands this over via the single-instance plugin
+# and exits.
 
 # Resolve symlinks so the script finds its own bundle when linked into PATH.
 src="${BASH_SOURCE[0]}"

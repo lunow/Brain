@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import type { EditorView } from "@codemirror/view";
 import { glideToEnd } from "@/components/editor/glideToEnd";
-import { isMainWindow, storageKey } from "@/lib/windowRole";
+import { isMainWindow, storageKey, windowInit } from "@/lib/windowRole";
 
 export type WidthPreset = "narrow" | "normal" | "full" | "a4";
 export type WritingMode = "ideate" | "explore" | "write" | "review";
@@ -100,8 +100,11 @@ interface PanelVisibility {
   rightSidebar: boolean;
 }
 
-/* A new window opens on just its file: the columns are a shortcut away. */
-const DEFAULT_PANEL_VISIBILITY: PanelVisibility = isMainWindow
+/* A new window opened on a file shows just that: the columns are a shortcut
+   away. One opened on a folder (`brain -n <folder>`) shows them, or there'd
+   be nothing to see. */
+const DEFAULT_PANEL_VISIBILITY: PanelVisibility =
+  isMainWindow || !windowInit.file
   ? { tree: true, fileList: true, rightSidebar: true }
   : { tree: false, fileList: false, rightSidebar: false };
 

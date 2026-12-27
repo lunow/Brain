@@ -25,7 +25,8 @@ fn get_launch_folder(state: tauri::State<'_, LaunchFolder>) -> Option<String> {
 pub fn run() {
     let cli_args: Vec<String> = std::env::args().skip(1).collect();
     let cwd = std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("/"));
-    let initial_folder = cli::resolve_cli_folder(&cli_args, &cwd);
+    // A first launch has only the main window: -n makes no difference.
+    let initial_folder = cli::parse_cli(&cli_args, &cwd).folder;
 
     tauri::Builder::default()
         // Must be registered before any other plugin (Tauri requirement).
@@ -34,20 +35,35 @@ pub fn run() {
         // folder argument (if any) is argv[1..].
         .plugin(tauri_plugin_single_instance::init(|app, argv, cwd| {
             let args = if argv.len() > 1 { argv[1..].to_vec() } else { Vec::new() };
-            if let Some(folder) = cli::resolve_cli_folder(&args, std::path::Path::new(&cwd)) {
-                let _ = app.emit("cli://open-folder", folder);
+            let request = cli::parse_cli(&args, std::path::Path::new(&cwd));
+            // `brain -n [<folder>]`, or no window left to take it: a new
+            // window, with the folder added as a workspace first.
+            let target = if request.new_window { None } else { windows::recent_window(app) };
+            let Some(window) = target else {
+                let app = app.clone();
+                tauri::async_runtime::spawn(async move {
+                    if let Some(folder) = &request.folder {
+                        let registry = app.state::<WatcherRegistry>();
+                        let _ = commands::workspace::add_root_folder(app.clone(), registry, folder.clone());
+                    }
+                    let _ = windows::open_window(app.clone(), None, None, request.folder).await;
+                });
+                return;
+            };
+            // `brain <folder>`: the window used last takes it.
+            if let Some(folder) = request.folder {
+                let _ = app.emit_to(window.label(), "cli://open-folder", folder);
             }
-            if let Some(window) = app.get_webview_window("main") {
-                let _ = window.show();
-                let _ = window.unminimize();
-                let _ = window.set_focus();
-            }
+            let _ = window.show();
+            let _ = window.unminimize();
+            let _ = window.set_focus();
         }))
         .manage(LaunchFolder(Mutex::new(initial_folder)))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_store::Builder::default().build())
         .plugin(tauri_plugin_dialog::init())
         .manage(WatcherRegistry::default())
+        .manage(windows::RecentWindow::default())
         .setup(|app| {
             let app_handle = app.handle().clone();
             // Started before the watchers, which tell it about changed files.
@@ -64,6 +80,9 @@ pub fn run() {
         // A window that's gone shows no files any more: what it typed is
         // saved now rather than at the next timer.
         .on_window_event(|window, event| {
+            if let WindowEvent::Focused(true) = event {
+                windows::focused(window.app_handle(), window.label());
+            }
             if let WindowEvent::Destroyed = event {
                 if let Some(docs) = window.try_state::<docs::driver::Docs>() {
                     docs.client_gone(window.label().to_string());

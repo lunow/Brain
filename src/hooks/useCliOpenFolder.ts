@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { listen } from "@tauri-apps/api/event";
+import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { addRootFolder, getLaunchFolder } from "@/lib/tauri-commands";
 import { useWorkspaceStore } from "@/stores/workspace";
 import { isMainWindow } from "@/lib/windowRole";
@@ -11,28 +11,31 @@ import { isMainWindow } from "@/lib/windowRole";
  *  selects it, same as clicking it in the Workspaces column.
  *
  *  Two delivery paths from the Rust side: a fresh launch carries the folder
- *  as a CLI arg, fetched once here via getLaunchFolder(); a launch while the
- *  app is already running is forwarded live by the single-instance plugin
- *  (src-tauri/src/lib.rs) as a "cli://open-folder" event instead, since the
- *  app is already running and a listener already exists to catch it. */
+ *  as a CLI arg, fetched once by the main window via getLaunchFolder(); a
+ *  launch while the app is already running is forwarded live by the
+ *  single-instance plugin (src-tauri/src/lib.rs) as a "cli://open-folder"
+ *  event to the window used last. `brain -n <folder>` opens a new window on
+ *  it instead, which needs nothing from here. */
 export function useCliOpenFolder() {
   const queryClient = useQueryClient();
 
   useEffect(() => {
-    // `brain <folder>` goes to the main window; every window would hear the
-    // event otherwise and add the folder once each.
-    if (!isMainWindow) return;
     async function openFolder(path: string) {
       await addRootFolder(path);
       await queryClient.invalidateQueries({ queryKey: ["workspaceRoots"] });
       useWorkspaceStore.getState().selectFolder(path);
     }
 
-    getLaunchFolder().then((path) => {
-      if (path) void openFolder(path);
-    });
+    // The first launch has only the main window.
+    if (isMainWindow) {
+      getLaunchFolder().then((path) => {
+        if (path) void openFolder(path);
+      });
+    }
 
-    const unlistenPromise = listen<string>("cli://open-folder", (event) => {
+    // Sent to this window only (emit_to): a global listen() would hear the
+    // ones meant for other windows too.
+    const unlistenPromise = getCurrentWebviewWindow().listen<string>("cli://open-folder", (event) => {
       void openFolder(event.payload);
     });
 

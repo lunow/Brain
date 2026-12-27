@@ -2,7 +2,28 @@
 //! file). Each is a full Brain window; src/lib/windowRole.ts is where the
 //! page learns which one it is and keeps its memory apart from the others.
 
+use std::sync::Mutex;
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
+
+/// The window used last, which `brain <folder>` goes to (src/lib.rs).
+pub struct RecentWindow(pub Mutex<String>);
+
+impl Default for RecentWindow {
+    fn default() -> Self {
+        RecentWindow(Mutex::new("main".into()))
+    }
+}
+
+/// A window came to the front.
+pub fn focused(app: &AppHandle, label: &str) {
+    *app.state::<RecentWindow>().0.lock().unwrap() = label.to_string();
+}
+
+/// The window used last that's still open, if any is.
+pub fn recent_window(app: &AppHandle) -> Option<tauri::WebviewWindow> {
+    let recent = app.state::<RecentWindow>().0.lock().unwrap().clone();
+    app.get_webview_window(&recent).or_else(|| app.webview_windows().into_values().next())
+}
 
 /// What the page reads as `window.__BRAIN_WINDOW__` before anything else
 /// runs. It goes in as JSON, so any path is a valid string literal.
