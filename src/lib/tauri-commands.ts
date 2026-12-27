@@ -122,17 +122,9 @@ export function createFolder(parentDir: string, name: string): Promise<EntryMeta
   return invoke("create_folder", { parentDir, name });
 }
 
-export function renameEntry(path: string, newName: string): Promise<string> {
-  return invoke("rename_entry", { path, newName });
-}
-
-export function deleteEntry(path: string): Promise<void> {
-  return invoke("delete_entry", { path });
-}
-
-export function moveEntry(srcPath: string, destDir: string): Promise<string> {
-  return invoke("move_entry", { srcPath, destDir });
-}
+/* Renaming, moving and deleting go through the document server
+   (documents.rename/move/remove in lib/documents.ts), which takes unsaved
+   text along. */
 
 export function revealInFinder(path: string): Promise<void> {
   return invoke("reveal_in_finder", { path });

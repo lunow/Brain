@@ -670,3 +670,57 @@ fn a_file_that_cant_be_read_isnt_opened() {
     assert!(matches!(w.open("win", "/w/missing.md"), Reply::OpenFailed(_)));
     assert_eq!(w.state("/w/missing.md"), DocState { loaded: false, unsaved: false, conflict: false, error: None });
 }
+
+#[test]
+fn copies_unsaved_text_to_the_stash_a_second_after_it_was_typed() {
+    let mut w = World::new();
+    w.open("win", A);
+    w.write_ms = 10_000;
+    w.edit("win", A, "one two");
+    w.advance(RESCUE_MS);
+    assert_eq!(w.stash.list()[0].text, "one two");
+    assert_eq!(w.stash.list()[0].base.as_deref(), Some("one"));
+
+    w.edit("win", A, "one two three");
+    w.advance(RESCUE_MS);
+    assert_eq!(w.stash.list()[0].text, "one two three");
+
+    // Once the file holds it, the copy goes.
+    w.write_ms = 0;
+    w.advance(20_000);
+    assert_eq!(w.files[A], "one two three");
+    assert_eq!(w.stash.len(), 0);
+}
+
+#[test]
+fn a_crash_after_the_rescue_copy_brings_the_text_back() {
+    let mut w = World::new();
+    w.open("win", A);
+    w.write_ms = 10_000;
+    w.edit("win", A, "nearly lost");
+    w.advance(RESCUE_MS);
+    // Killed before the save landed.
+    w.write_ms = 0;
+    w.restart();
+    w.server.recover();
+    w.pump();
+    assert_eq!(w.files[A], "nearly lost");
+}
+
+#[test]
+fn answers_a_flush_once_the_files_under_a_path_are_saved() {
+    let mut w = World::new();
+    w.files.insert("/x/b.md".into(), "b".into());
+    w.open("win", A);
+    w.open("win", "/x/b.md");
+    w.write_ms = 500;
+    w.edit("win", A, "a2");
+    w.edit("win", "/x/b.md", "b2");
+    let r = w.request();
+    w.server.flush_wait(r, "/w", 3000);
+    w.pump();
+    assert_eq!(w.reply(r), None);
+    w.advance(500);
+    assert_eq!(w.reply(r), Some(Reply::Done(true)));
+    assert_eq!(w.files[A], "a2");
+}

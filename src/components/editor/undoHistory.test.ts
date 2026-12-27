@@ -1,13 +1,17 @@
-import { EditorSelection, EditorState, Transaction, type TransactionSpec } from "@codemirror/state";
+import { ChangeSet, EditorSelection, EditorState, Transaction, type TransactionSpec } from "@codemirror/state";
 import { history, historyKeymap, redo, undo } from "@codemirror/commands";
+import { collab, receiveUpdates } from "@codemirror/collab";
 import { describe, expect, it } from "vitest";
-import { externalReload } from "./externalSync";
 
 /** The editor's history setup (MarkdownEditor) without a DOM: commands only
  *  read `state` and call `dispatch`. */
 function editor(doc = "") {
   const ed = {
-    state: EditorState.create({ doc, selection: EditorSelection.cursor(doc.length), extensions: history() }),
+    state: EditorState.create({
+      doc,
+      selection: EditorSelection.cursor(doc.length),
+      extensions: [collab({ clientID: "me" }), history()],
+    }),
     dispatch(spec: TransactionSpec | Transaction) {
       ed.state = spec instanceof Transaction ? spec.state : ed.state.update(spec).state;
     },
@@ -55,11 +59,14 @@ describe("undo history", () => {
     expect(ed.text()).toBe("abX");
   });
 
-  it("leaves a reload from disk out of the history, and keeps earlier edits undoable", () => {
+  it("leaves changes from elsewhere out of the history, and keeps earlier edits undoable", () => {
     const ed = editor("mine\n\nfooter");
     ed.dispatch({ selection: EditorSelection.cursor(4) });
     ed.type("!", 0);
-    ed.dispatch(externalReload(ed.text(), "mine!\n\nfooter from elsewhere")!);
+    // Another window, or the file changing on disk, as the document server
+    // passes it on (lib/documents.ts): based on the text before the "!".
+    const elsewhere = ChangeSet.of({ from: 12, insert: " from elsewhere" }, 12);
+    ed.dispatch(receiveUpdates(ed.state, [{ changes: elsewhere, clientID: "disk" }]));
     ed.undo();
     expect(ed.text()).toBe("mine\n\nfooter from elsewhere");
     expect(ed.undo()).toBe(false);

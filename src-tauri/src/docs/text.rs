@@ -58,8 +58,8 @@ pub fn apply_changes(text: &str, changes: &Value) -> Result<String, String> {
 /// The smallest single replacement turning `old` into `new`, as a change
 /// `apply_changes` (and CodeMirror's `ChangeSet.fromJSON`) takes, or None
 /// when they're the same. Only the differing middle is replaced, so an
-/// editor maps its caret and scroll position through untouched text — the
-/// same rule as minimalReplacement in src/components/editor/externalSync.ts.
+/// editor maps its caret and scroll position through untouched text; one
+/// replacing everything would send it back to the top.
 pub fn diff_changes(old: &str, new: &str) -> Option<Value> {
     if old == new {
         return None;
@@ -144,12 +144,22 @@ mod tests {
             ("a\nb\nc", "a\nB\nb\nc"),
             ("x😀y", "x😁y"),
             ("same", "same!"),
+            ("b\nc\n", "a\nb\nc\n"),
+            ("old text", "entirely different"),
+            ("x\nx\nx\n", "x\nx\n"),
         ] {
             let change = diff_changes(old, new).unwrap();
             assert_eq!(apply_changes(old, &change).unwrap(), new, "{old:?} -> {new:?}");
         }
         assert_eq!(diff_changes("one two three", "one 2 three").unwrap(), json!([4, [3, "2"], 6]));
         assert_eq!(diff_changes("same", "same"), None);
+    }
+
+    #[test]
+    fn never_splits_a_surrogate_pair() {
+        // 😀 and 😁 share their high surrogate: the boundary must not fall
+        // between the halves, or a lone surrogate would be left behind.
+        assert_eq!(diff_changes("hi 😀 there", "hi 😁 there").unwrap(), json!([3, [2, "😁"], 6]));
     }
 
     #[test]

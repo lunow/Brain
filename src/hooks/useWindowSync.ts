@@ -1,27 +1,10 @@
 import { useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { emit, listen } from "@tauri-apps/api/event";
 import { documents } from "@/lib/documents";
 import { openWindow } from "@/lib/tauri-commands";
-import { isMainWindow, openWindowLabels, registerOpenWindow, windowLabel } from "@/lib/windowRole";
+import { isMainWindow, openWindowLabels, registerOpenWindow } from "@/lib/windowRole";
 import { useSettingsStore } from "@/stores/settings";
 import { useWorkspaceStore } from "@/stores/workspace";
-
-const RELOCATED_EVENT = "brain://relocated";
-
-interface RelocatedPayload {
-  /** The window that did it, which has already followed along itself. */
-  from: string;
-  path: string;
-  /** Null when the entry was deleted. */
-  newPath: string | null;
-}
-
-/** Tells the other windows a file or folder was renamed, moved or deleted
- *  here (hooks/useFileOperations.ts), so they don't save to the old path. */
-export function announceRelocation(path: string, newPath: string | null) {
-  void emit(RELOCATED_EVENT, { from: windowLabel, path, newPath } satisfies RelocatedPayload).catch(() => {});
-}
 
 /** Reopening the windows that were open when the app last quit happens once,
  *  however often the main window's App mounts (StrictMode, a dev reload). */
@@ -29,7 +12,7 @@ let restored = false;
 
 /**
  * Keeps this window in step with the others (lib/windowRole.ts):
- * - follows renames, moves and deletions done in another window;
+ * - follows renames, moves and deletions, done here or in another window;
  * - reads the workspace list and the settings again when it comes to the
  *   front, since another window may have changed them;
  * - keeps the list of open windows, and in the main window reopens the ones
@@ -39,13 +22,14 @@ export function useWindowSync() {
   const queryClient = useQueryClient();
 
   useEffect(() => {
-    const unlistenRelocated = listen<RelocatedPayload>(RELOCATED_EVENT, ({ payload }) => {
-      if (payload.from === windowLabel) return;
-      documents.followRelocation(payload.path, payload.newPath);
+    // A rename, move or deletion, from this window or another: the
+    // selection, history and scroll memory follow it.
+    documents.onRelocated = (from, to) => {
       const { repointPath, forgetPath } = useWorkspaceStore.getState();
-      if (payload.newPath === null) forgetPath(payload.path);
-      else repointPath(payload.path, payload.newPath);
-    });
+      if (to === null) forgetPath(from);
+      else repointPath(from, to);
+    };
+    documents.onSaved = () => void queryClient.invalidateQueries({ queryKey: ["markdownFiles"] });
 
     const onFocus = () => {
       void queryClient.invalidateQueries({ queryKey: ["workspaceRoots"] });
@@ -66,7 +50,8 @@ export function useWindowSync() {
 
     return () => {
       window.removeEventListener("focus", onFocus);
-      unlistenRelocated.then((unlisten) => unlisten());
+      documents.onRelocated = () => {};
+      documents.onSaved = () => {};
     };
   }, [queryClient]);
 }

@@ -1,25 +1,17 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { createFile, createFolder, deleteEntry, duplicateEntry, moveEntry, renameEntry } from "@/lib/tauri-commands";
+import { createFile, createFolder, duplicateEntry } from "@/lib/tauri-commands";
 import { documents } from "@/lib/documents";
 import { useUiStore } from "@/stores/ui";
 import { useWorkspaceStore } from "@/stores/workspace";
-import { announceRelocation } from "./useWindowSync";
 
 function parentDirOf(path: string): string {
   const idx = path.lastIndexOf("/");
   return idx > 0 ? path.slice(0, idx) : path;
 }
 
-/** Renames, moves or deletes an entry with its unsaved text taken care of and
- *  the selection following along. */
-function relocate(path: string, operation: () => Promise<string | null>) {
-  return documents.relocate(path, operation, (newPath) => {
-    const { repointPath, forgetPath } = useWorkspaceStore.getState();
-    if (newPath === null) forgetPath(path);
-    else repointPath(path, newPath);
-    announceRelocation(path, newPath);
-  });
-}
+/* Renames, moves and deletions go through the document server, which takes
+   unsaved text along; the selection follows in every window when the server
+   announces it (useWindowSync). */
 
 /**
  * Centralizes CRUD mutations + their cache invalidation and selection-state
@@ -74,7 +66,7 @@ export function useFileOperations() {
   });
 
   const renameMutation = useMutation({
-    mutationFn: ({ path, newName }: { path: string; newName: string }) => relocate(path, () => renameEntry(path, newName)),
+    mutationFn: ({ path, newName }: { path: string; newName: string }) => documents.rename(path, newName),
     onSuccess: (_newPath, { path }) => {
       invalidateDir(parentDirOf(path));
       stopRename();
@@ -82,18 +74,14 @@ export function useFileOperations() {
   });
 
   const deleteMutation = useMutation({
-    mutationFn: (path: string) =>
-      relocate(path, async () => {
-        await deleteEntry(path);
-        return null;
-      }),
+    mutationFn: (path: string) => documents.remove(path),
     onSuccess: (_result, path) => {
       invalidateDir(parentDirOf(path));
     },
   });
 
   const moveMutation = useMutation({
-    mutationFn: ({ srcPath, destDir }: { srcPath: string; destDir: string }) =>  relocate(srcPath, () => moveEntry(srcPath, destDir)),
+    mutationFn: ({ srcPath, destDir }: { srcPath: string; destDir: string }) =>  documents.move(srcPath, destDir),
     onSuccess: (_newPath, { srcPath, destDir }) => {
       invalidateDir(parentDirOf(srcPath));
       invalidateDir(destDir);

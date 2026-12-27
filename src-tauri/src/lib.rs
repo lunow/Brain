@@ -4,8 +4,9 @@ mod docs;
 mod watcher;
 mod windows;
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
-use tauri::{Emitter, Manager};
+use tauri::{Emitter, Manager, RunEvent, WindowEvent};
 use watcher::WatcherRegistry;
 
 /// The folder passed on the command line at first launch (`brain <folder>`),
@@ -49,6 +50,9 @@ pub fn run() {
         .manage(WatcherRegistry::default())
         .setup(|app| {
             let app_handle = app.handle().clone();
+            // Started before the watchers, which tell it about changed files.
+            let stash_dir = app.path().app_data_dir()?.join("unsaved");
+            app.manage(docs::driver::Docs::start(app_handle.clone(), stash_dir));
             let registry = app.state::<WatcherRegistry>();
             if let Ok(roots) = commands::workspace::get_workspace_roots(app_handle.clone()) {
                 for root in roots {
@@ -57,8 +61,31 @@ pub fn run() {
             }
             Ok(())
         })
+        // A window that's gone shows no files any more: what it typed is
+        // saved now rather than at the next timer.
+        .on_window_event(|window, event| {
+            if let WindowEvent::Destroyed = event {
+                if let Some(docs) = window.try_state::<docs::driver::Docs>() {
+                    docs.client_gone(window.label().to_string());
+                }
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             get_launch_folder,
+            docs::commands::docs_open,
+            docs::commands::docs_close,
+            docs::commands::docs_push,
+            docs::commands::docs_replace,
+            docs::commands::docs_missed,
+            docs::commands::docs_refresh,
+            docs::commands::docs_keep_mine,
+            docs::commands::docs_discard,
+            docs::commands::docs_flush,
+            docs::commands::docs_attention,
+            docs::commands::docs_adopt,
+            docs::commands::docs_rename,
+            docs::commands::docs_move,
+            docs::commands::docs_delete,
             windows::open_window,
             commands::tree::list_dir_children,
             commands::tree::list_all_folders,
@@ -72,14 +99,29 @@ pub fn run() {
             commands::workspace::remove_root_folder,
             commands::crud::create_file,
             commands::crud::create_folder,
-            commands::crud::rename_entry,
-            commands::crud::delete_entry,
-            commands::crud::move_entry,
             commands::crud::reveal_in_finder,
             commands::crud::duplicate_entry,
             commands::settings::get_settings,
             commands::settings::set_settings,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application")
+        .run(|app, event| {
+            // Quitting (⌘Q, or the last window closing) waits until every
+            // file is saved, or stashed if it can't be, at most a few
+            // seconds. The second request, from app.exit below, goes through.
+            static SAVED: AtomicBool = AtomicBool::new(false);
+            if let RunEvent::ExitRequested { api, .. } = event {
+                if SAVED.swap(true, Ordering::SeqCst) {
+                    return;
+                }
+                api.prevent_exit();
+                let app = app.clone();
+                let docs = app.state::<docs::driver::Docs>().inner().clone();
+                std::thread::spawn(move || {
+                    docs.exit_blocking();
+                    app.exit(0);
+                });
+            }
+        });
 }

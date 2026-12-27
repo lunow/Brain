@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { documents } from "@/lib/documents";
-import type { DocumentHandle } from "@/lib/documentStore";
+import { documents, type DocumentHandle } from "@/lib/documents";
 import { useDocument } from "@/hooks/useDocument";
 import { UnsavedBanners } from "@/components/editor/UnsavedBanners";
 import { CsvModel } from "@/lib/csv";
@@ -19,7 +18,7 @@ const numberFormat = new Intl.NumberFormat();
  * all state below belongs to one file.
  *
  * Loading, saving and changes made by other programs go through the document
- * store (lib/documentStore.ts), as in the markdown editor.
+ * server (lib/documents.ts), as in the markdown editor.
  */
 export function CsvFileEditor({ path }: { path: string }) {
   const fullscreenActive = useUiStore((s) => s.fullscreenActive);

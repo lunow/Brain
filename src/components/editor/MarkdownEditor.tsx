@@ -1,4 +1,4 @@
-import { useEffect, useRef, type RefObject } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { EditorState } from "@codemirror/state";
 import { EditorView, keymap } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
@@ -18,8 +18,8 @@ import { reviewSuggestionsExtension, setSuggestionsEffect, type SuggestionAction
 import { typewriterScroll } from "./extensions/typewriterScroll";
 import { pagination, setPaged } from "./extensions/pagination";
 import { restoreScroll, type ScrollAnchor } from "./scrollMemory";
-import { externalReload, externalReloadAnnotation } from "./externalSync";
-import { documents } from "@/lib/documents";
+import { collab } from "@codemirror/collab";
+import { CollabSession, documents, newClientId } from "@/lib/documents";
 import type { PlacedSuggestion } from "@/lib/reviewSuggestions";
 import "./editor.css";
 import styles from "./MarkdownEditor.module.css";
@@ -66,28 +66,26 @@ export function MarkdownEditor({
   const viewRef = useRef<EditorView | null>(null);
   const onResolveSuggestionRef = useRef(onResolveSuggestion);
   onResolveSuggestionRef.current = onResolveSuggestion;
+  /** Counts starting over from the server's text (see CollabSession). */
+  const [resyncs, setResyncs] = useState(0);
 
   useEffect(() => {
     if (!hostRef.current) return;
 
-    // Connected before the view exists, in one go with reading the text, so
-    // there's no moment in which a change could pass the editor by.
-    const document = documents.attach(filePath, (text) => {
-      const view = viewRef.current;
-      if (!view) return;
-      // Patch only the bytes that actually differ, so the editor stays
-      // exactly where the user left it.
-      const reload = externalReload(view.state.doc.toString(), text);
-      if (reload) view.dispatch(reload);
-    });
-
-    const text = documents.text(filePath) ?? "";
+    // The text and its version from this window's copy, which the server
+    // keeps current: changes made from here on reach the session below.
+    const snapshot = documents.snapshot(filePath) ?? { text: "", version: 0 };
+    const text = snapshot.text;
     const state = EditorState.create({
       doc: text,
       // Past the frontmatter, so it opens as a table rather than raw YAML.
       // (CodeMirror counts a CRLF as one character.)
       selection: { anchor: afterFrontmatter(text.replace(/\r\n?/g, "\n")) },
       extensions: [
+        // Changes go to the document server as numbered updates, and other
+        // windows' changes (and the file's, when another program writes it)
+        // come back the same way — see CollabSession in lib/documents.ts.
+        collab({ startVersion: snapshot.version, clientID: newClientId() }),
         history(),
         keymap.of([
           ...formattingKeyBindings,
@@ -109,11 +107,7 @@ export function MarkdownEditor({
         editorTheme,
         reviewSuggestionsExtension((id, action) => onResolveSuggestionRef.current?.(id, action)),
         EditorView.updateListener.of((update) => {
-          if (!update.docChanged) return;
-          // A reload from disk is not a user edit: reporting it would mark the
-          // file dirty and schedule an autosave of what we just read back.
-          if (update.transactions.every((tr) => tr.annotation(externalReloadAnnotation))) return;
-          document.edit(update.state.doc.toString());
+          if (update.docChanged) session?.push();
         }),
         typewriterScroll(() => scrollParentRef?.current ?? null),
         pagination(paged),
@@ -121,20 +115,29 @@ export function MarkdownEditor({
       ],
     });
 
+    let session: CollabSession | null = null;
     const view = new EditorView({ state, parent: hostRef.current });
+    session = new CollabSession(filePath, view, () => {
+      // The server can't place this editor's changes, or it fell too far
+      // behind (neither should happen): start over from the server's text.
+      // Rare enough that losing the scroll position and the undo history
+      // is fine; losing text isn't, and the server has all it accepted.
+      setResyncs((n) => n + 1);
+    });
     viewRef.current = view;
     onViewReady?.(view);
 
     return () => {
       viewRef.current = null;
       onViewReady?.(null);
+      void session?.detach();
       view.destroy();
-      document.detach();
     };
-    // Mount once per instance; remounting on file switch is handled by the
-    // parent via a `key` prop rather than syncing the text into this effect.
+    // Mount once per instance (and again only to start over from the
+    // server's text); remounting on file switch is handled by the parent
+    // via a `key` prop rather than syncing the text into this effect.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [resyncs]);
 
   const appliedPaged = useRef(paged);
   useEffect(() => {

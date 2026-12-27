@@ -7,7 +7,7 @@ use std::path::{Component, Path, PathBuf};
 use crate::commands::ignore::is_ignored_dir;
 use std::sync::Mutex;
 use std::time::Duration;
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager};
 
 type AppDebouncer = Debouncer<notify::RecommendedWatcher, RecommendedCache>;
 
@@ -59,6 +59,10 @@ pub fn watch_root(app: &AppHandle, registry: &WatcherRegistry, root_id: String, 
                 .collect();
             if paths.is_empty() {
                 return;
+            }
+            // The document server looks again at the files it has open.
+            if let Some(docs) = app_handle.try_state::<crate::docs::driver::Docs>() {
+                docs.refresh(paths.clone());
             }
             let _ = app_handle.emit(
                 "fs://changed",

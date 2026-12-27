@@ -8,11 +8,12 @@
  * its own memory back.
  *
  * All windows share one localStorage. What belongs to a window — the file
- * it last had open, its columns and their widths, its unsaved text — is
- * stored under a key of its own: the main window keeps the plain keys it
+ * it last had open, its columns and their widths — is stored under a key
+ * of its own: the main window keeps the plain keys it
  * always had, and every other window adds "@<label>" (see storageKey).
  * Settings that belong to the app (colors, scroll positions in a file) stay
- * shared.
+ * shared. Text isn't kept by windows at all: the document server in Rust
+ * owns it (lib/documents.ts).
  *
  * The Rust side sets __BRAIN_WINDOW__ in an initialization script, so it's
  * there before any module reads it. The main window gets none.
@@ -55,9 +56,11 @@ export function storageKey(base: string): string {
   return isMainWindow ? base : `${base}@${windowLabel}`;
 }
 
-/** Where this window stashes text it couldn't save (lib/documents.ts). */
+/** Where Brain used to stash text it couldn't save, before the document
+ *  server kept it in files ("write:unsaved:<path>", and
+ *  "write:unsaved@<label>:<path>" per window for a while). Read once, at
+ *  launch, by useSafeguardDocuments. */
 export const STASH_PREFIX_BASE = "write:unsaved";
-export const stashPrefix = (label: string) => (label === "main" ? `${STASH_PREFIX_BASE}:` : `${STASH_PREFIX_BASE}@${label}:`);
 
 function storage(): Storage | null {
   try {
@@ -69,8 +72,7 @@ function storage(): Storage | null {
 
 /* A fresh window may get a number an earlier window had: forget what that
    one remembered, once — sessionStorage lives as long as the window, so a
-   reload of the page doesn't wipe what this window has stored since. Its
-   unsaved text is a different matter and stays (recovered, not forgotten). */
+   reload of the page doesn't wipe what this window has stored since. */
 if (!isMainWindow && windowInit.fresh && typeof window !== "undefined") {
   try {
     if (!sessionStorage.getItem("brain:started")) {

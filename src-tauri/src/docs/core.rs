@@ -16,7 +16,8 @@
 //! - Right before writing, the file is read: if another program changed it
 //!   in the meantime, that is a conflict for the user to decide.
 //! - Text that can't be saved right now (conflict, failing disk, quitting)
-//!   is also stashed (StashStore) and picked up at the next launch.
+//!   is also stashed (StashStore) and picked up at the next launch; so is
+//!   unsaved text a second after it was typed, in case of a crash.
 //!
 //! This module does no I/O and keeps no clock. It asks for reads, writes and
 //! file operations as `Effect`s, is told how they went, and is given the
@@ -25,7 +26,7 @@
 
 use std::collections::{HashMap, HashSet, VecDeque};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::text::{apply_changes, diff_changes, normalize_newlines};
@@ -39,6 +40,10 @@ pub const SAVE_DELAY_MS: Ms = 700;
 /// …and at least this often while typing without a pause.
 pub const SAVE_DEADLINE_MS: Ms = 3000;
 pub const RETRY_MS: Ms = 3000;
+/// Unsaved text is also copied to the stash this soon after an edit, so a
+/// crash (the app's, or the machine's) loses at most about this much typing.
+/// A save usually comes first and makes the copy unnecessary.
+pub const RESCUE_MS: Ms = 1000;
 /// Files kept in memory after every window let go of them, for a quick reopen.
 const MAX_IDLE_DOCS: usize = 20;
 /// Changes kept per file for a window that has to catch up.
@@ -63,7 +68,7 @@ pub struct DocState {
 
 const NOT_LOADED: DocState = DocState { loaded: false, unsaved: false, conflict: false, error: None };
 
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Update {
     pub client_id: String,
@@ -186,6 +191,10 @@ struct Doc {
     refresh_waiting: bool,
     save_at: Option<Ms>,
     deadline_at: Option<Ms>,
+    /// When unsaved text is next copied to the stash.
+    rescue_at: Option<Ms>,
+    /// The version last copied there.
+    rescued: Option<u64>,
     clients: HashSet<String>,
     /// Waiting for the first read.
     opening: Vec<(RequestId, String)>,
@@ -216,6 +225,9 @@ struct Relocation {
 struct ExitWait {
     request: RequestId,
     deadline: Ms,
+    /// Waiting for the files under this path only, and not quitting: nothing
+    /// is stashed at the end (FlushWait).
+    flush: Option<String>,
 }
 
 pub struct DocServer<S: StashStore> {
@@ -258,7 +270,7 @@ impl<S: StashStore> DocServer<S> {
 
     /// When `tick` next has something to do.
     pub fn next_deadline(&self) -> Option<Ms> {
-        let timers = self.docs.values().flat_map(|d| [d.save_at, d.deadline_at]).flatten();
+        let timers = self.docs.values().flat_map(|d| [d.save_at, d.deadline_at, d.rescue_at]).flatten();
         timers.chain(self.exits.iter().map(|e| e.deadline)).min()
     }
 
@@ -275,6 +287,16 @@ impl<S: StashStore> DocServer<S> {
             .collect();
         for id in due {
             self.save(id);
+        }
+        let rescue: Vec<DocId> =
+            self.docs.iter().filter(|(_, d)| d.rescue_at.is_some_and(|t| t <= now)).map(|(id, _)| *id).collect();
+        for id in rescue {
+            let doc = self.docs.get_mut(&id).unwrap();
+            doc.rescue_at = None;
+            let version = doc.version;
+            if doc.unsaved && doc.rescued != Some(version) && self.stash_doc(id) {
+                self.docs.get_mut(&id).unwrap().rescued = Some(version);
+            }
         }
         self.settle_waiters();
     }
@@ -422,7 +444,18 @@ impl<S: StashStore> DocServer<S> {
     /// of it is safe.
     pub fn exit(&mut self, request: RequestId, deadline: Ms) {
         self.flush();
-        self.exits.push(ExitWait { request, deadline });
+        self.exits.push(ExitWait { request, deadline, flush: None });
+        self.settle_waiters();
+    }
+
+    /// Saves what's unsaved in `path` (a file or a folder) and answers once
+    /// it's on disk, or once `deadline` passes: true if all of it was saved.
+    /// For operations that read the files themselves, like duplicating one.
+    pub fn flush_wait(&mut self, request: RequestId, path: &str, deadline: Ms) {
+        for id in self.under(path) {
+            self.save(id);
+        }
+        self.exits.push(ExitWait { request, deadline, flush: Some(path.to_string()) });
         self.settle_waiters();
     }
 
@@ -430,18 +463,35 @@ impl<S: StashStore> DocServer<S> {
     /// if that hasn't changed since; otherwise it's a conflict like any other.
     pub fn recover(&mut self) {
         for stashed in self.stash.list() {
-            let id = self.doc_for(&stashed.path);
-            let doc = self.docs.get_mut(&id).unwrap();
-            if doc.unsaved {
-                continue;
-            }
-            doc.base = stashed.base;
-            doc.text = Some(normalize_newlines(&stashed.text));
-            doc.unsaved = true;
-            doc.stashed = true;
-            self.changed(id);
-            self.save(id);
+            self.take_up(stashed.path, stashed.base, &stashed.text, true);
         }
+    }
+
+    /// Text a window still has stashed from before the server existed (the
+    /// webview's localStorage): taken up like the server's own stash.
+    pub fn adopt(&mut self, path: &str, base: Option<String>, text: &str) {
+        let id = self.take_up(path.to_string(), base, text, false);
+        if let Some(id) = id {
+            self.stash_doc(id);
+        }
+    }
+
+    /// Unsaved text from elsewhere becomes this file's unsaved text, unless
+    /// it already has some. It goes into the file if that hasn't changed
+    /// since the text was based on it; otherwise it's a conflict.
+    fn take_up(&mut self, path: String, base: Option<String>, text: &str, stashed: bool) -> Option<DocId> {
+        let id = self.doc_for(&path);
+        let doc = self.docs.get_mut(&id).unwrap();
+        if doc.unsaved {
+            return None;
+        }
+        doc.base = base;
+        doc.text = Some(normalize_newlines(text));
+        doc.unsaved = true;
+        doc.stashed = stashed;
+        self.changed(id);
+        self.save(id);
+        Some(id)
     }
 
     // --- what the driver reports -----------------------------------------
@@ -593,6 +643,7 @@ impl<S: StashStore> DocServer<S> {
         doc.unsaved = true;
         doc.save_at = Some(now + SAVE_DELAY_MS);
         doc.deadline_at.get_or_insert(now + SAVE_DEADLINE_MS);
+        doc.rescue_at.get_or_insert(now + RESCUE_MS);
         let path = doc.path.clone();
         self.out.push(Effect::Broadcast(Event::Updates { path, version, updates }));
         self.changed(id);
@@ -739,6 +790,8 @@ impl<S: StashStore> DocServer<S> {
         let doc = self.docs.get_mut(&id).unwrap();
         doc.save_at = None;
         doc.deadline_at = None;
+        doc.rescue_at = None;
+        doc.rescued = None;
         doc.unsaved = false;
         doc.conflict = false;
         doc.theirs = None;
@@ -793,14 +846,27 @@ impl<S: StashStore> DocServer<S> {
             self.out.push(Effect::Run { token, op });
         }
 
-        let all_quiet = self.docs.values().all(|d| quiet(d));
         let now = self.now;
-        let (done, waiting): (Vec<_>, Vec<_>) = std::mem::take(&mut self.exits).into_iter().partition(|e| all_quiet || e.deadline <= now);
-        self.exits = waiting;
-        for exit in done {
-            let unsaved: Vec<DocId> = self.docs.iter().filter(|(_, d)| d.unsaved).map(|(id, _)| *id).collect();
-            let safe = unsaved.into_iter().fold(true, |safe, id| self.stash_doc(id) && safe);
-            self.reply(exit.request, Reply::Done(safe));
+        let mut answers = Vec::new();
+        for wait in std::mem::take(&mut self.exits) {
+            let docs: Vec<DocId> = match &wait.flush {
+                Some(path) => self.under(path),
+                None => self.docs.keys().copied().collect(),
+            };
+            if !docs.iter().all(|id| quiet(&self.docs[id])) && wait.deadline > now {
+                self.exits.push(wait);
+                continue;
+            }
+            let unsaved: Vec<DocId> = docs.into_iter().filter(|id| self.docs[id].unsaved).collect();
+            let safe = match wait.flush {
+                Some(_) => unsaved.is_empty(),
+                // Quitting: what isn't saved goes to the stash.
+                None => unsaved.into_iter().fold(true, |safe, id| self.stash_doc(id) && safe),
+            };
+            answers.push((wait.request, safe));
+        }
+        for (request, safe) in answers {
+            self.reply(request, Reply::Done(safe));
         }
     }
 
@@ -887,6 +953,8 @@ impl<S: StashStore> DocServer<S> {
                 refresh_waiting: false,
                 save_at: None,
                 deadline_at: None,
+                rescue_at: None,
+                rescued: None,
                 clients: HashSet::new(),
                 opening: Vec::new(),
                 stashed: false,
@@ -917,8 +985,9 @@ impl<S: StashStore> DocServer<S> {
         self.out.push(Effect::Reply { request, reply });
     }
 
-    // --- for the conflict banner -------------------------------------------
+    // --- for the tests -----------------------------------------------------
 
+    #[cfg(test)]
     pub fn state(&self, path: &str) -> DocState {
         self.by_path.get(path).map(|id| self.docs[id].state.clone()).unwrap_or(NOT_LOADED)
     }

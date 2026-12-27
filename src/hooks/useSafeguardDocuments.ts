@@ -1,21 +1,26 @@
 import { useEffect } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { adoptOrphanedStashes, commitActiveEdit, documents } from "@/lib/documents";
-import { unregisterOpenWindow } from "@/lib/windowRole";
+import { commitActiveEdit, documents } from "@/lib/documents";
+import { isMainWindow, STASH_PREFIX_BASE, unregisterOpenWindow } from "@/lib/windowRole";
 import { useUiStore } from "@/stores/ui";
 import { useWorkspaceStore } from "@/stores/workspace";
 
-/** Gets unsaved text to disk at every moment it could otherwise be lost. */
+/**
+ * Gets every edit made in this window to the document server, which keeps
+ * the text safe from there (saves, conflicts, quitting, crash copies; see
+ * src-tauri/src/docs/core.rs).
+ *
+ * Edits go to the server as they're made; what can still be in the window is
+ * a table cell being edited and an edit on its way. Both are handed over
+ * before the editor goes away (switching files or modes) and before the
+ * window closes.
+ */
 export function useSafeguardDocuments() {
-  const queryClient = useQueryClient();
-
   useEffect(() => {
-    documents.onSaved = () => void queryClient.invalidateQueries({ queryKey: ["markdownFiles"] });
-    // This window's own stash (lib/windowRole.ts); the main window also
-    // takes over what closed windows left behind (lib/documents.ts).
-    adoptOrphanedStashes();
-    documents.recover();
+    // Text an earlier version of Brain stashed in localStorage goes to the
+    // server, which takes it up like its own. Once, by the main window.
+    if (isMainWindow) adoptLocalStashes();
 
     // Store subscribers run before React re-renders, so the editor being
     // left is still there to hand over a cell that was being edited.
@@ -26,38 +31,45 @@ export function useSafeguardDocuments() {
       if (state.writingMode !== prev.writingMode) commitActiveEdit();
     });
 
-    const flush = () => void documents.flush();
-    // A modifier may be the start of Cmd+Q, which on macOS ends the app
-    // without the window being asked: save while the second key is coming.
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Meta" || event.key === "Control") flush();
-    };
-    const onPageHide = () => {
+    // The window closes once this is through.
+    const unlistenPromise = getCurrentWindow().onCloseRequested(async () => {
       commitActiveEdit();
-      documents.stashAll();
-      flush();
-    };
-    window.addEventListener("blur", flush);
-    window.addEventListener("keydown", onKeyDown, true);
-    window.addEventListener("pagehide", onPageHide);
-    window.addEventListener("beforeunload", onPageHide);
-
-    // The window closes once this is through, unless it's prevented.
-    const unlistenPromise = getCurrentWindow().onCloseRequested(async (event) => {
-      commitActiveEdit();
-      if (!(await documents.flushForExit())) event.preventDefault();
+      await documents.sent();
       // Closed by the user rather than by quitting: not reopened at launch.
-      else unregisterOpenWindow();
+      unregisterOpenWindow();
     });
 
     return () => {
       unsubscribeFile();
       unsubscribeMode();
-      window.removeEventListener("blur", flush);
-      window.removeEventListener("keydown", onKeyDown, true);
-      window.removeEventListener("pagehide", onPageHide);
-      window.removeEventListener("beforeunload", onPageHide);
       unlistenPromise.then((unlisten) => unlisten());
     };
-  }, [queryClient]);
+  }, []);
+}
+
+function adoptLocalStashes() {
+  let storage: Storage;
+  try {
+    storage = window.localStorage;
+  } catch {
+    return;
+  }
+  // "write:unsaved:<path>" (the main window) and "write:unsaved@doc-N:<path>"
+  // (the windows that had their own store for a while).
+  const pattern = new RegExp(`^${STASH_PREFIX_BASE}(?:@doc-\\d+)?:(.+)$`);
+  const keys = Array.from({ length: storage.length }, (_, i) => storage.key(i));
+  for (const key of keys) {
+    const path = key ? pattern.exec(key)?.[1] : undefined;
+    if (!key || !path) continue;
+    try {
+      const { base, text } = JSON.parse(storage.getItem(key) ?? "") as { base?: unknown; text?: unknown };
+      if (typeof text !== "string") continue;
+      void invoke("docs_adopt", { path, base: typeof base === "string" ? base : null, text }).then(
+        () => storage.removeItem(key),
+        () => {},
+      );
+    } catch {
+      // Not something Brain wrote; leave it alone.
+    }
+  }
 }
