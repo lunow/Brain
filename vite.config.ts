@@ -7,23 +7,27 @@ import type { Plugin } from "vite";
 import pkg from "./package.json";
 
 /** Dev-only: where src/lib/hitchLogger.ts writes one line per freeze
- *  (node_modules/.cache/hitches.log). The app loads from this dev server
- *  under `pnpm tauri dev`, so a plain POST reaches it. */
+ *  (node_modules/.cache/hitches.log), and src/dev/selfTest.ts its results
+ *  (selftest.log, read by scripts/selftest.sh). The app loads from this dev
+ *  server under `pnpm tauri dev`, so a plain POST reaches it. */
 function hitchLogPlugin(): Plugin {
   return {
     name: "hitch-log",
     configureServer(server) {
-      server.middlewares.use("/__dev_log", (req, res) => {
-        let body = "";
-        req.on("data", (chunk) => (body += chunk));
-        req.on("end", async () => {
-          const file = path.join(process.cwd(), "node_modules", ".cache", "hitches.log");
-          await fs.mkdir(path.dirname(file), { recursive: true });
-          await fs.appendFile(file, body + "\n");
-          res.statusCode = 204;
-          res.end();
+      const append = (route: string, name: string) =>
+        server.middlewares.use(route, (req, res) => {
+          let body = "";
+          req.on("data", (chunk) => (body += chunk));
+          req.on("end", async () => {
+            const file = path.join(process.cwd(), "node_modules", ".cache", name);
+            await fs.mkdir(path.dirname(file), { recursive: true });
+            await fs.appendFile(file, body + "\n");
+            res.statusCode = 204;
+            res.end();
+          });
         });
-      });
+      append("/__dev_log", "hitches.log");
+      append("/__selftest", "selftest.log");
     },
   };
 }

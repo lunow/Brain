@@ -8,6 +8,7 @@
     "build": "tsc && vite build",
     "preview": "vite preview",
     "test": "vitest run",
+    "selftest": "scripts/selftest.sh",
     "tauri": "tauri",
     "demo": "node scripts/seed-demo-workspaces.mjs && BRAIN_WORKSPACE_STORE=workspace.demo.json pnpm tauri dev",
     "demo:seed": "node scripts/seed-demo-workspaces.mjs"
