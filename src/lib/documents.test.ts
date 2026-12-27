@@ -34,6 +34,11 @@ vi.mock("@tauri-apps/api/core", () => ({
       case "docs_attention":
         return [];
       case "docs_open":
+        // As the real server does: the file's state is announced before
+        // the answer, so it reaches the window while the file is opening.
+        server.listener?.({
+          payload: { kind: "state", path: args.path, state: { loaded: true, unsaved: false, conflict: false, error: null } },
+        });
         return {
           text: server.text.toString(),
           version: server.version,
@@ -139,5 +144,32 @@ describe("CollabSession", () => {
     expect(documents.text(A)).toBe("ab!");
     await settle();
     expect(documents.text(A)).toBe("ab!");
+  });
+});
+
+describe("opening", () => {
+  it("takes in events that arrived while the file was opening, once", async () => {
+    // Every open gets a "state" event before its answer (see the fake
+    // docs_open above). Replaying them used to queue them again, forever.
+    const B = `/w/${++nextFile}.md`;
+    await documents.open(B);
+    expect(documents.state(B).loaded).toBe(true);
+    expect(documents.snapshot(B)).toEqual({ text: server.text.toString(), version: server.version });
+  });
+
+  it("keeps the file open when an editor lets go of it as soon as it's there", async () => {
+    // Being told the file is there makes React mount the editor and run its
+    // effects at once; StrictMode then unmounts it (a hold taken and let
+    // go) before open() returns. That used to close the file under it.
+    const B = `/w/${++nextFile}.md`;
+    const unsubscribe = documents.subscribe(() => {
+      if (!documents.state(B).loaded) return;
+      unsubscribe();
+      documents.retain(B);
+      documents.close(B);
+    });
+    await documents.open(B);
+    expect(documents.state(B).loaded).toBe(true);
+    expect(documents.snapshot(B)).not.toBeNull();
   });
 });

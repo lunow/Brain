@@ -77,6 +77,12 @@ export function newClientId(): string {
 class Documents {
   private mirrors = new Map<string, Mirror>();
   private opening = new Map<string, Promise<void>>();
+  /** How many open() calls wait for a file that's being opened. Their holds
+   *  are counted the moment the copy exists: telling the listeners makes
+   *  React mount the editor and run its effects right away, and an editor
+   *  that lets go (StrictMode mounts it twice) would otherwise close the
+   *  file before open() had taken its hold. */
+  private openers = new Map<string, number>();
   /** Events for a file arriving while it's being opened, replayed after. */
   private early = new Map<string, ServerEvent[]>();
   private states = new Map<string, DocumentState>();
@@ -148,19 +154,26 @@ class Documents {
       this.early.set(path, []);
       opening = invoke<{ text: string; version: number; state: DocumentState }>("docs_open", { path })
         .then(({ text, version, state }) => {
-          this.mirrors.set(path, { text: toText(text), version, opens: 0 });
+          this.mirrors.set(path, { text: toText(text), version, opens: this.openers.get(path) ?? 0 });
           this.states.set(path, state);
-          for (const event of this.early.get(path) ?? []) this.receive(event);
+          // Taken out before they're replayed: while the path is still in
+          // `early`, receive() would queue each one again, and this loop
+          // would never end (the server sends a "state" before every
+          // docs_open answer).
+          const early = this.early.get(path) ?? [];
+          this.early.delete(path);
+          for (const event of early) this.receive(event);
           this.notify();
         })
         .finally(() => {
           this.opening.delete(path);
+          this.openers.delete(path);
           this.early.delete(path);
         });
       this.opening.set(path, opening);
     }
+    this.openers.set(path, (this.openers.get(path) ?? 0) + 1);
     await opening;
-    this.mirrors.get(path)!.opens++;
   }
 
   /** One more hold on a file this window already has open. */
