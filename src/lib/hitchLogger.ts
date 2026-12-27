@@ -32,7 +32,7 @@ export function installHitchLogger() {
   listen<{ paths: string[] }>("fs://changed", (e) => note(`fs://changed ${e.payload.paths.length} paths: ${e.payload.paths.slice(0, 2).join(", ")}`)).catch(() => {});
 
   const send = (line: string) =>
-    fetch("/__dev_api/invoke", { method: "POST", body: JSON.stringify({ cmd: "dev_log", args: { line } }) }).catch(() => {});
+    fetch("/__dev_log", { method: "POST", body: line }).catch(() => {});
   send(`--- session ${new Date().toISOString()}`);
 
   let last = performance.now();

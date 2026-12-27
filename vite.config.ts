@@ -1,14 +1,38 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { fileURLToPath, URL } from "node:url";
-import { tauriDevApiPlugin } from "./vite.dev-api";
+import fs from "node:fs/promises";
+import path from "node:path";
+import type { Plugin } from "vite";
 import pkg from "./package.json";
+
+/** Dev-only: where src/lib/hitchLogger.ts writes one line per freeze
+ *  (node_modules/.cache/hitches.log). The app loads from this dev server
+ *  under `pnpm tauri dev`, so a plain POST reaches it. */
+function hitchLogPlugin(): Plugin {
+  return {
+    name: "hitch-log",
+    configureServer(server) {
+      server.middlewares.use("/__dev_log", (req, res) => {
+        let body = "";
+        req.on("data", (chunk) => (body += chunk));
+        req.on("end", async () => {
+          const file = path.join(process.cwd(), "node_modules", ".cache", "hitches.log");
+          await fs.mkdir(path.dirname(file), { recursive: true });
+          await fs.appendFile(file, body + "\n");
+          res.statusCode = 204;
+          res.end();
+        });
+      });
+    },
+  };
+}
 
 const host = process.env.TAURI_DEV_HOST;
 
 // https://vite.dev/config/
 export default defineConfig(async () => ({
-  plugins: [react(), tauriDevApiPlugin()],
+  plugins: [react(), hitchLogPlugin()],
 
   // package.json is bumped together with tauri.conf.json/Cargo.toml on
   // release (see CLAUDE.md), so it's the single source for the in-app badge.
