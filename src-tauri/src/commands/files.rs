@@ -16,7 +16,7 @@ pub fn read_file(path: String) -> Result<String, String> {
 /// written to a sibling temp file, forced to disk, then renamed over the
 /// target. Writes through a symlink rather than replacing it, and keeps the
 /// file's permissions.
-fn write_atomically(path: &str, data: &[u8]) -> Result<(), String> {
+pub(crate) fn write_atomically(path: &str, data: &[u8]) -> Result<(), String> {
     static COUNTER: AtomicU64 = AtomicU64::new(0);
 
     let target = fs::canonicalize(path).unwrap_or_else(|_| PathBuf::from(path));

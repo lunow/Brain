@@ -1,5 +1,6 @@
 mod cli;
 mod commands;
+mod docs;
 mod watcher;
 mod windows;
 
