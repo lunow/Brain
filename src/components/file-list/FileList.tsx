@@ -43,7 +43,7 @@ export function FileList() {
               className={styles.action}
               onClick={() => createFolderMutation.mutate(selectedFolderPath)}
               aria-label="New folder"
-              title="New folder"
+              title="New folder (⌥⌘N)"
             >
               <NewFolderIcon />
             </button>

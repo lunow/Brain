@@ -39,6 +39,17 @@ export function useFileOperations() {
     if (useUiStore.getState().fileListVisible) startRename(path);
   }
 
+  /** Same for a new folder, whose row is only in the Content column while
+   *  that shows its workspace. Created from another workspace's menu, that
+   *  workspace is opened first. The open file stays open otherwise. */
+  function renameNewFolder(path: string) {
+    if (!useUiStore.getState().fileListVisible) return;
+    const { selectedFolderPath, selectFolder } = useWorkspaceStore.getState();
+    const parentDir = parentDirOf(path);
+    if (parentDir !== selectedFolderPath && !parentDir.startsWith(`${selectedFolderPath}/`)) selectFolder(parentDir);
+    startRename(path);
+  }
+
   function invalidateDir(dir: string) {
     queryClient.invalidateQueries({ queryKey: ["dirChildren", dir] });
     queryClient.invalidateQueries({ queryKey: ["markdownFiles", dir] });
@@ -62,7 +73,10 @@ export function useFileOperations() {
 
   const createFolderMutation = useMutation({
     mutationFn: (parentDir: string) => createFolder(parentDir, "New Folder"),
-    onSuccess: (_entry, parentDir) => invalidateDir(parentDir),
+    onSuccess: (entry, parentDir) => {
+      invalidateDir(parentDir);
+      renameNewFolder(entry.path);
+    },
   });
 
   const renameMutation = useMutation({

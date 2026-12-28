@@ -126,6 +126,12 @@
   cursor: text;
 }
 
+/* "#" without its space yet: right up against the caret, so it's plain the
+   space is still to be typed. Typing it moves the mark out by the gap. */
+.cm-mkHangingMarkNoSpace {
+  padding-right: 0;
+}
+
 /* On a heading that already has its title: just a hint of the level. */
 .cm-mkHangingMarkSettled {
   opacity: 0.6;

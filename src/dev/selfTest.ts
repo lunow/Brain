@@ -74,6 +74,23 @@ export async function runSelfTest(dir: string) {
       await waitFor("the edit reaches the server", () => documents.state(first).unsaved);
       await waitFor("the edit is saved", () => !documents.state(first).unsaved);
     });
+    await step("a new folder is named right away", async () => {
+      if (!useUiStore.getState().fileListVisible) useUiStore.setState({ fileListVisible: true });
+      const button = () => document.querySelector<HTMLButtonElement>('button[aria-label="New folder"]');
+      await waitFor("the New folder button", () => !!button());
+      button()!.click();
+      const input = () => document.querySelector<HTMLInputElement>("[data-tree-row] input");
+      await waitFor("the new folder's name is selected for typing", () => {
+        const el = input();
+        return !!el && document.activeElement === el && el.selectionEnd === "New Folder".length;
+      });
+      document.execCommand("insertText", false, "Named");
+      input()!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+      await waitFor("the folder has its new name", () =>
+        [...document.querySelectorAll("[data-tree-row]")].some((row) => !row.querySelector("input") && row.textContent === "Named"),
+      );
+      if (useWorkspaceStore.getState().selectedFilePath !== first) throw new Error("the open file was closed");
+    });
     await step("still responsive", async () => {
       const started = performance.now();
       await sleep(200);

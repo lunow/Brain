@@ -142,6 +142,18 @@ describe("heading marks", () => {
     expect(headingDecos(stateOf("## ", 3))).toEqual(["hang:## :typing"]);
   });
 
+  it("leaves a gap after the marks only once the space is typed", () => {
+    const markClass = (doc: string) => {
+      let widget: { className: string } | undefined;
+      stateOf(doc, doc.length).field(livePreviewField).between(0, doc.length, (_from, _to, deco) => {
+        widget ??= (deco.spec as { widget?: { className: string } }).widget;
+      });
+      return widget!.className;
+    };
+    expect(markClass("##")).toContain("cm-mkHangingMarkNoSpace");
+    expect(markClass("## ")).not.toContain("cm-mkHangingMarkNoSpace");
+  });
+
   it("styles the heading once it has text, showing the marks while the caret is on it", () => {
     expect(headingDecos(stateOf("## Title", 8))).toEqual([
       "cm-mkH2",

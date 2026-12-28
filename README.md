@@ -58,7 +58,7 @@ and switch between them instantly.
 | --- | --- |
 | `⌘K` | Open command palette |
 | `⌘N` | New file |
-| `⌘⇧N` | New folder |
+| `⌥⌘N` | New folder |
 | `⌘W` | Close file |
 | `⌘⇧R` | Rename the selected file (or folder) — double-clicking a name works too |
 | `⌘1` / `⌘2` / `⌘3` / `⌘4` | Switch to Ideate / Explore / Write / Review mode |

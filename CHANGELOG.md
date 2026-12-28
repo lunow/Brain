@@ -14,10 +14,16 @@ release is referred to as "Version N".
 - The Content column also lists files Brain can't open, greyed out, so you
   can see everything a folder holds. They never show up in `⌘K` or with
   `⌥⇧↑`/`⌥⇧↓`.
+- A new folder goes straight into renaming, as a new file does.
 - `⌘K` searches every workspace while the Workspaces column is shown, and
   only the open workspace's files while it's hidden.
 - `⌃⌥↑` inside a quote of several sentences selects the sentence first, then
   the whole quote, then the sentence around it, then the paragraph.
+
+**Writing**
+
+- A `#` you just typed sits right next to the cursor and moves further into
+  the margin once you type the space, so you can see whether it's there.
 
 **Frontmatter**
 

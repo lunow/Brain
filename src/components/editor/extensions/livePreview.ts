@@ -68,9 +68,14 @@ class HangingMarkWidget extends WidgetType {
   ) {
     super();
   }
+  get className() {
+    if (this.settled) return "cm-mkHangingMark cm-mkHangingMarkSettled";
+    // No space after the marks yet: drawn without the gap, so that shows.
+    return /\s$/.test(this.text) ? "cm-mkHangingMark" : "cm-mkHangingMark cm-mkHangingMarkNoSpace";
+  }
   toDOM() {
     const span = document.createElement("span");
-    span.className = this.settled ? "cm-mkHangingMark cm-mkHangingMarkSettled" : "cm-mkHangingMark";
+    span.className = this.className;
     span.setAttribute("aria-hidden", "true");
     span.textContent = this.text.trimEnd();
     return span;
