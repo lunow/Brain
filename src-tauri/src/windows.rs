@@ -42,6 +42,28 @@ fn free_label(app: &AppHandle) -> String {
         .expect("some window number is free")
 }
 
+/// Gives a window the app's background from its first frame. Not on macOS,
+/// where the window is transparent over the sidebar material.
+fn with_background<'a>(
+    builder: WebviewWindowBuilder<'a, tauri::Wry, AppHandle>,
+    app: &AppHandle,
+) -> WebviewWindowBuilder<'a, tauri::Wry, AppHandle> {
+    if cfg!(target_os = "macos") {
+        return builder;
+    }
+    match crate::commands::launch::window_background(app) {
+        Some(color) => builder.background_color(color),
+        None => builder,
+    }
+}
+
+/// The window the app starts with, as tauri.conf.json describes it.
+pub fn open_main(app: &AppHandle) -> tauri::Result<()> {
+    let config = app.config().app.windows.first().expect("the config has the main window").clone();
+    with_background(WebviewWindowBuilder::from_config(app, &config)?, app).build()?;
+    Ok(())
+}
+
 /// Opens a window: a new one on `file` (in `folder`, the workspace it was
 /// opened from), or with `label` the window of that name reopened at launch
 /// with what it remembered. An open window of that name is focused instead.
@@ -93,7 +115,7 @@ pub async fn open_window(
     #[cfg(not(any(target_os = "macos", target_os = "linux")))]
     let builder = builder.min_inner_size(900.0, 600.0);
 
-    builder.build().map_err(|e| e.to_string())?;
+    with_background(builder, &app).build().map_err(|e| e.to_string())?;
     Ok(label)
 }
 

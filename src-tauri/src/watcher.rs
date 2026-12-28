@@ -82,6 +82,30 @@ pub fn watch_root(app: &AppHandle, registry: &WatcherRegistry, root_id: String, 
     registry.0.lock().unwrap().insert(root_id, debouncer);
 }
 
+/// Watches every workspace, at launch. Walking a large one takes seconds, so
+/// this runs on its own thread next to a window that's already in use:
+/// - a workspace removed before its turn, or during it, isn't left watched;
+/// - what changed before its watcher was there is looked at again after.
+pub fn watch_workspaces(app: &AppHandle) {
+    let roots = || crate::commands::workspace::get_workspace_roots(app.clone()).unwrap_or_default();
+    let registry = app.state::<WatcherRegistry>();
+    for root in roots() {
+        let listed = || roots().iter().any(|r| r.id == root.id);
+        if !listed() {
+            continue;
+        }
+        watch_root(app, &registry, root.id.clone(), root.path.clone());
+        if !listed() {
+            unwatch_root(&registry, &root.id);
+            continue;
+        }
+        let _ = app.emit("fs://changed", FsChangedPayload { root_id: root.id, paths: vec![root.path] });
+    }
+    if let Some(docs) = app.try_state::<crate::docs::driver::Docs>() {
+        docs.refresh_all();
+    }
+}
+
 pub fn unwatch_root(registry: &WatcherRegistry, root_id: &str) {
     registry.0.lock().unwrap().remove(root_id);
 }

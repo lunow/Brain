@@ -1,7 +1,6 @@
 import type { ExportKind } from "@/components/editor/ExportMenu";
 import { documents } from "@/lib/documents";
 import { pickSaveLocation, readFile, writeBinaryFile } from "@/lib/tauri-commands";
-import { markdownToPdfBytes } from "@/lib/markdownToPdf";
 
 function baseName(filePath: string): string {
   const withoutDir = filePath.split("/").pop() ?? filePath;
@@ -20,6 +19,8 @@ async function exportPdf(filePath: string) {
   if (!target) return;
 
   const content = documents.text(filePath) ?? (await readFile(filePath));
+  // Loaded on first use: jsPDF is large, and most sessions export nothing.
+  const { markdownToPdfBytes } = await import("@/lib/markdownToPdf");
   const bytes = markdownToPdfBytes(content, name);
   await writeBinaryFile(target, bytes);
 }

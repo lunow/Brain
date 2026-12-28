@@ -53,6 +53,12 @@ release is referred to as "Version N".
 - Renaming a file to a name that's taken no longer replaces the other file.
 - Saving keeps symlinks and file permissions.
 
+**Starting up**
+
+- The window appears right away, however large your workspaces are, and in
+  your colors from the first frame: no more gray and white flashes before a
+  dark or custom background.
+
 **Fixes**
 
 - The header row has one background color across all columns; the editor's

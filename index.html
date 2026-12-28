@@ -4,10 +4,48 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Brain</title>
+    <!-- What the window shows until the app has loaded. Inline, so it's there
+         in the first frame: the colors (custom ones are kept ready by
+         src/hooks/useApplyCustomColors.ts) and, only if loading takes long
+         enough to notice, a text cursor. React replaces it. -->
+    <style>
+      :root {
+        color-scheme: light dark;
+      }
+      body {
+        margin: 0;
+        background: var(--bg-app, light-dark(#fafafa, #1e1e1e));
+      }
+      .launch {
+        position: fixed;
+        top: 50%;
+        left: 50%;
+        width: 2px;
+        height: 22px;
+        margin: -11px 0 0 -1px;
+        border-radius: 1px;
+        background: var(--text-tertiary, light-dark(#a0a0a0, #6b6b6b));
+        opacity: 0;
+        animation: launch 1.1s ease-in-out 0.3s infinite;
+      }
+      @keyframes launch {
+        50% {
+          opacity: 1;
+        }
+      }
+    </style>
+    <script>
+      try {
+        const palette = JSON.parse(localStorage.getItem("write:launchPalette") || "{}");
+        for (const name in palette) document.documentElement.style.setProperty(name, palette[name]);
+      } catch {
+        // The app applies the colors itself once it has loaded.
+      }
+    </script>
   </head>
 
   <body>
-    <div id="root"></div>
+    <div id="root"><div class="launch"></div></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

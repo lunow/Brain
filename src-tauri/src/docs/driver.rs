@@ -32,6 +32,7 @@ enum Msg {
     Replace { client: String, path: String, text: String, reply: oneshot::Sender<Reply> },
     Missed { path: String, version: u64, reply: oneshot::Sender<Reply> },
     Refresh(Vec<String>),
+    RefreshAll,
     KeepMine(String),
     Discard { path: String, reply: oneshot::Sender<Reply> },
     Relocate { op: FsOp, reply: oneshot::Sender<Reply> },
@@ -91,6 +92,7 @@ impl Docs {
                             Msg::Replace { client, path, text, reply } => server.replace(ask(reply), &client, &path, &text),
                             Msg::Missed { path, version, reply } => server.missed(ask(reply), &path, version),
                             Msg::Refresh(paths) => paths.iter().for_each(|p| server.refresh(p)),
+                            Msg::RefreshAll => server.refresh_all(),
                             Msg::KeepMine(path) => server.keep_mine(&path),
                             Msg::Discard { path, reply } => server.discard(ask(reply), &path),
                             Msg::Relocate { op, reply } => server.relocate(ask(reply), op),
@@ -173,6 +175,9 @@ impl Docs {
     }
     pub fn refresh(&self, paths: Vec<String>) {
         self.send(Msg::Refresh(paths));
+    }
+    pub fn refresh_all(&self) {
+        self.send(Msg::RefreshAll);
     }
     pub fn keep_mine(&self, path: String) {
         self.send(Msg::KeepMine(path));

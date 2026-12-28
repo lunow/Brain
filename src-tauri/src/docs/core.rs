@@ -395,6 +395,14 @@ impl<S: StashStore> DocServer<S> {
         }
     }
 
+    /// The same for every open file: changes may have gone unseen.
+    pub fn refresh_all(&mut self) {
+        let paths: Vec<String> = self.by_path.keys().cloned().collect();
+        for path in paths {
+            self.refresh(&path);
+        }
+    }
+
     /// Saves now whatever is unsaved.
     pub fn flush(&mut self) {
         let ids: Vec<DocId> = self.docs.keys().copied().collect();

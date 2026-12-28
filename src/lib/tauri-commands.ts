@@ -147,6 +147,11 @@ export function setSettings(settings: AppSettings): Promise<void> {
   return invoke("set_settings", { settings });
 }
 
+/** The color (#rrggbb) new windows have before their page is drawn. */
+export function setWindowBackground(color: string): Promise<void> {
+  return invoke("set_window_background", { color });
+}
+
 /** The folder passed on the command line at first launch (`brain <folder>`),
  *  if any — consumed once. A second `brain <folder>` while the app is
  *  already running arrives instead as a live "cli://open-folder" event,

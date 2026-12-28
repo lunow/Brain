@@ -140,6 +140,15 @@
 .loading {
   padding: var(--space-6);
   color: var(--text-tertiary);
+  /* Most files are there within a frame or two: only a wait worth
+     explaining gets the text, instead of a flash of it every time. */
+  animation: loadingIn 0.2s ease-out 0.4s backwards;
+}
+
+@keyframes loadingIn {
+  from {
+    opacity: 0;
+  }
 }
 
 .emptyState {

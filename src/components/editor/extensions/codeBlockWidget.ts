@@ -1,5 +1,4 @@
 import { WidgetType } from "@codemirror/view";
-import { highlightCodeToHtml } from "./shikiHighlighter";
 
 export class CodeBlockWidget extends WidgetType {
   constructor(
@@ -22,7 +21,9 @@ export class CodeBlockWidget extends WidgetType {
     fallback.textContent = this.code;
     container.appendChild(fallback);
 
-    highlightCodeToHtml(this.code, this.lang || "text")
+    // Loaded with the first code block, not at launch: Shiki is large.
+    import("./shikiHighlighter")
+      .then(({ highlightCodeToHtml }) => highlightCodeToHtml(this.code, this.lang || "text"))
       .then((html) => {
         container.innerHTML = html;
       })

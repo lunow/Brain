@@ -3,6 +3,7 @@
   "app": {
     "windows": [
       {
+        "create": false,
         "title": "Brain",
         "width": 1680,
         "height": 1000,

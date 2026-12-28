@@ -1,5 +1,5 @@
 import { WidgetType } from "@codemirror/view";
-import mermaid from "mermaid";
+import type { Mermaid } from "mermaid";
 
 // Mermaid computes its own SVG fill/stroke colors at render time (via
 // khroma color math), so it can't take CSS custom properties directly the
@@ -37,7 +37,7 @@ function currentThemeVariables() {
 }
 
 let initializedForDarkMode: boolean | null = null;
-function ensureInit() {
+function ensureInit(mermaid: Mermaid) {
   const dark = isDarkMode();
   if (initializedForDarkMode === dark) return;
   initializedForDarkMode = dark;
@@ -60,13 +60,16 @@ export class MermaidWidget extends WidgetType {
   }
 
   toDOM() {
-    ensureInit();
     const container = document.createElement("div");
     container.className = "cm-mkMermaid";
 
     const id = `mermaid-diagram-${Date.now()}-${counter++}`;
-    mermaid
-      .render(id, this.code)
+    // Loaded with the first diagram, not at launch: Mermaid is large.
+    import("mermaid")
+      .then(({ default: mermaid }) => {
+        ensureInit(mermaid);
+        return mermaid.render(id, this.code);
+      })
       .then(({ svg }) => {
         container.innerHTML = svg;
       })

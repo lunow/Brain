@@ -69,12 +69,12 @@ pub fn run() {
             // Started before the watchers, which tell it about changed files.
             let stash_dir = app.path().app_data_dir()?.join("unsaved");
             app.manage(docs::driver::Docs::start(app_handle.clone(), stash_dir));
-            let registry = app.state::<WatcherRegistry>();
-            if let Ok(roots) = commands::workspace::get_workspace_roots(app_handle.clone()) {
-                for root in roots {
-                    watcher::watch_root(&app_handle, &registry, root.id, root.path);
-                }
-            }
+            // Built here rather than by Tauri ("create": false in the config)
+            // so it can start in the right color.
+            windows::open_main(&app_handle)?;
+            // Off the main thread: the window isn't drawn until setup
+            // returns, and this takes seconds on a large workspace.
+            std::thread::spawn(move || watcher::watch_workspaces(&app_handle));
             Ok(())
         })
         // A window that's gone shows no files any more: what it typed is
@@ -120,6 +120,7 @@ pub fn run() {
             commands::crud::create_folder,
             commands::crud::reveal_in_finder,
             commands::crud::duplicate_entry,
+            commands::launch::set_window_background,
             commands::settings::get_settings,
             commands::settings::set_settings,
         ])
