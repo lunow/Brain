@@ -12,7 +12,7 @@ import {
 } from "@codemirror/state";
 import { type Command, EditorView, type KeyBinding } from "@codemirror/view";
 import type { SyntaxNode } from "@lezer/common";
-import { hiddenRuns, stepFrom } from "./hiddenMarks";
+import { hiddenRuns, stepFrom, textStart } from "./hiddenMarks";
 
 /**
  * Bold and italic as in a word processor, on top of markdown whose `**` and
@@ -316,6 +316,8 @@ function makeDelete(dir: 1 | -1, byWord: boolean): Command {
     const at = runs.find((r) => (dir < 0 ? r.from < head && head <= r.to : r.from <= head && head < r.to));
     // A Shift-Enter break is removed whole by its own command.
     if (at && state.sliceDoc(at.from, at.to) === "\\") return false;
+    // Quote marks and indentation belong to the block: that's for lists.ts.
+    if (at && dir < 0 && head === textStart(state, head)) return false;
     const pos = at ? (dir < 0 ? at.from : at.to) : head;
     const reach = stepFrom(state, pos, dir, byWord);
     // A word's worth of deleting stops at marks, too.

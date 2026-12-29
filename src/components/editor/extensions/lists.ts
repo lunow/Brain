@@ -50,6 +50,30 @@ const leaveList: Command = (view) => {
   return true;
 };
 
+/** Backspace at the start of a further line of an item: joins it onto the
+ *  line above. Its hidden indentation alone would go otherwise, which looks
+ *  like nothing happened. */
+const joinItemLines: Command = (view) => {
+  const { state } = view;
+  const { doc } = state;
+  const sel = state.selection.main;
+  if (state.readOnly || state.selection.ranges.length !== 1 || !sel.empty) return false;
+  const line = doc.lineAt(sel.head);
+  const before = line.text.slice(0, sel.head - line.from);
+  const item = itemOfLine(state, sel.head);
+  if (before === "" || !isBlank(before) || isBlank(line.text) || !item || item.from >= line.from) return false;
+  let above = doc.line(line.number - 1);
+  if (isBlank(above.text)) above = doc.line(above.number - 1);
+  if (isBlank(above.text)) return false;
+  const hardBreak = /(^|[^\\])\\(\\\\)*$/.test(above.text) && above.number === line.number - 1;
+  view.dispatch({
+    changes: { from: above.to - (hardBreak ? 1 : 0), to: sel.head },
+    scrollIntoView: true,
+    userEvent: "delete.backward",
+  });
+  return true;
+};
+
 const MARKER = /^(?:[-+*]|(\d+)[.)])( *)/;
 
 const column = (doc: Text, pos: number) => pos - doc.lineAt(pos).from;
@@ -197,6 +221,7 @@ const shiftTab: Command = (view) => {
 export const listKeyBindings: KeyBinding[] = [
   { key: "Enter", run: leaveList },
   { key: "Enter", run: insertNewlineContinueMarkupCommand({ nonTightLists: false }) },
+  { key: "Backspace", run: joinItemLines },
   { key: "Backspace", run: deleteMarkupBackward },
   { key: "Tab", run: tab, shift: shiftTab },
 ];

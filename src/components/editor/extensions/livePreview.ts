@@ -10,6 +10,7 @@ import { collectPathLinkDecorations } from "./pathLink";
 import { topLevelBlockAt } from "./paragraphs";
 import { modClickLabel } from "@/lib/platform";
 import { autolinkHref } from "@/lib/notePaths";
+import { collectBlockLines } from "./blockLines";
 import { linkParts, isLinkOpen } from "./links";
 
 /**
@@ -149,23 +150,23 @@ interface BlankLineRun {
 }
 
 /** Whether the block starting at `line` belongs with the text above it: a
- *  paragraph, or the list or quote it introduces. Those are also what a new
+ *  paragraph, or the list, quote or code it introduces. Those are also what a new
  *  paragraph can turn into as it's typed ("- ", "> "), so the line doesn't
- *  jump when it does. A "#" is no heading until it has a title. */
+ *  jump when it does. (Code has some space of its own.) A "#" is no heading until it has a title. */
 function gapIsTight(state: EditorState, line: number): boolean {
   const { from, to, text } = state.doc.line(line);
   const block = topLevelBlockAt(state, from + text.length - text.trimStart().length);
   if (block in HEADING_CLASS) return isEmptyHeading(state.sliceDoc(from, to));
-  return /^(Paragraph|BulletList|OrderedList|Blockquote)$/.test(block);
+  return /^(Paragraph|BulletList|OrderedList|Blockquote|FencedCode)$/.test(block);
 }
 
 /**
  * Paragraph spacing: the one blank line that separates two blocks is never
  * shown as a line. It collapses to nothing and becomes a gap of
  * paragraph-sized space instead (caret handling for it lives in
- * paragraphs.ts). Paragraphs, lists and quotes read as one block of thought
- * and get the tighter gap; the last of them before something else (a heading,
- * code, the end of the document) gets more room to close the group off.
+ * paragraphs.ts). Paragraphs, lists, quotes and code read as one block of
+ * thought and get the tighter gap; the last of them before something else (a
+ * heading, a table, the end of the document) gets more room to close the group off.
  *
  * Every further blank line is an empty line the writer put there on purpose
  * — Enter on an empty line adds one — and is shown as a real, full-height
@@ -429,23 +430,9 @@ function decorationsIn(state: EditorState, from: number, to: number): PendingDec
         return;
       }
 
-      if (type === "Blockquote") {
-        pending.push({ from: node.from, to: node.to, deco: Decoration.mark({ class: "cm-mkQuote" }) });
-        return;
-      }
-      if (type === "QuoteMark") {
-        // Always visible: it's the only visual cue a line is quoted, unlike
-        // bold/italic markers which have an alternative styled rendering.
-        pending.push({ from: node.from, to: node.to, deco: Decoration.mark({ class: "cm-mkQuoteMark" }) });
-        return;
-      }
-
-      if (type === "ListMark") {
+      if (type === "QuoteMark" || type === "ListMark") {
+        // Seen only until their space is typed; see blockLines.ts for the rest.
         pending.push({ from: node.from, to: node.to, deco: Decoration.mark({ class: "cm-mkListMark" }) });
-        return;
-      }
-      if (type === "TaskMarker") {
-        pending.push({ from: node.from, to: node.to, deco: Decoration.mark({ class: "cm-mkTask" }) });
         return;
       }
 
@@ -515,6 +502,7 @@ function decorationsIn(state: EditorState, from: number, to: number): PendingDec
     },
   });
 
+  pending.push(...collectBlockLines(state, from, to));
   pending.push(...collectPendingHardBreaks(state));
 
   // Defensive: also exclude every range the main pass already replaced

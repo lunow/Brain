@@ -155,7 +155,8 @@ scenario("Down goes into a code block, and out again", async (e) => {
   await e.press("ArrowDown");
   eq(await e.doc(), `Top.\n\n|${CODE}\n\nBelow.`);
   for (let i = 0; i < 4; i++) await e.press("ArrowDown");
-  eq(await e.doc(), `Top.\n\n${CODE}\n\n|Below.`);
+  // Code is set in a little, so the caret can come out a letter further on.
+  assert.match(await e.doc(), /\n\nB?\|B?elow\.$/);
 });
 
 scenario("an opening fence leaves the text below alone", async (e) => {
@@ -163,6 +164,85 @@ scenario("an opening fence leaves the text below alone", async (e) => {
   await e.type("```js\na");
   eq(await e.doc(), "```js\na|\n```\n\nafter **x**");
   eq(await e.shown(5), "after x");
+});
+
+scenario("Alt+Up and Alt+Down swap paragraphs, which take each other's place", async (e) => {
+  await e.open("One.\n\nTw|o.\n\n- a\n- b");
+  const [one, two] = [await e.topOf("One"), await e.topOf("Two")];
+  await e.press("Alt+ArrowUp");
+  eq(await e.doc(), "Tw|o.\n\nOne.\n\n- a\n- b");
+  eq([await e.topOf("Two"), await e.topOf("One")], [one, two]);
+  await e.press("Alt+ArrowDown");
+  await e.press("Alt+ArrowDown");
+  eq(await e.doc(), "One.\n\n- a\n- b\n\nTw|o.");
+});
+
+// --- how lists, quotes and code are laid out ----------------------------------
+
+/** Where the rows of the line holding `word` start, without its marker. */
+const rowStarts = (e, word) =>
+  e.evaluate(`(() => {
+    const line = [...document.querySelectorAll(".cm-line")].find((l) => l.textContent.includes(${JSON.stringify(word)}));
+    const rows = new Map(), range = document.createRange(), walk = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
+    for (let n; (n = walk.nextNode()); ) {
+      if (n.parentElement.closest(".cm-mkMarker, .cm-mkMarkerGap")) continue;
+      range.selectNodeContents(n);
+      for (const r of range.getClientRects()) rows.set(Math.round(r.top), Math.min(rows.get(Math.round(r.top)) ?? 1e9, r.left));
+    }
+    return [...rows.values()];
+  })()`);
+
+const LONG = "word ".repeat(40).trim();
+for (const [what, text] of [
+  ["bullet", `- first ${LONG}`],
+  ["nested bullet", `- a\n  - first ${LONG}`],
+  ["task", `- [ ] first ${LONG}`],
+  ["number", `9. nine\n10. first ${LONG}`],
+  ["three-digit number", `123. first ${LONG}`],
+  ["quote", `> first ${LONG}`],
+]) {
+  scenario(`wrapped rows line up under the text (${what})`, async (e) => {
+    await e.open(`${text}\n\nend|`);
+    const rows = await rowStarts(e, "first");
+    assert.ok(rows.length > 1, "didn't wrap");
+    for (const x of rows) assert.ok(Math.abs(x - rows[0]) < 1.5, `rows start at ${rows}`);
+  });
+}
+
+scenario("a click checks a task off, and leaves the caret alone", async (e) => {
+  await e.open("- [ ] a\n- [x] b\n\nte|xt");
+  await e.click(await e.middle(".cm-mkCheckbox"));
+  eq(await e.doc(), "- [x] a\n- [x] b\n\nte|xt");
+  await e.click(await e.middle(".cm-mkCheckbox"));
+  eq(await e.doc(), "- [ ] a\n- [x] b\n\nte|xt");
+});
+
+scenario("the caret skips markers, and Home stops at the text", async (e) => {
+  await e.open("ab\n\n- c|d\n- [ ] ef\n> gh");
+  await e.press("Home");
+  eq(await e.doc(), "ab\n\n- |cd\n- [ ] ef\n> gh");
+  await e.press("ArrowLeft");
+  eq(await e.doc(), "ab|\n\n- cd\n- [ ] ef\n> gh");
+  for (let i = 0; i < 4; i++) await e.press("ArrowRight"); // before c, d, the end, and e
+  eq(await e.doc(), "ab\n\n- cd\n- [ ] |ef\n> gh");
+});
+
+scenario("code stays in place when its block opens", async (e) => {
+  await e.open(`Top.|\n\n${CODE}\n\nBelow.`);
+  await e.sleep(400);
+  const place = () =>
+    e.evaluate(`(() => { const walk = document.createTreeWalker(document.querySelector(".cm-content"), NodeFilter.SHOW_TEXT);
+      const range = document.createRange(), out = [];
+      for (let n; (n = walk.nextNode()); ) if (/^(let|Bel)/.test(n.textContent)) {
+        range.setStart(n, 0); range.setEnd(n, 1);
+        const r = range.getBoundingClientRect(); out.push([r.left, r.top]); }
+      return out; })()`);
+  const closed = await place();
+  await e.click(await e.middle(".cm-mkCodeBlockContainer pre"));
+  await e.sleep(200);
+  const open = await place();
+  eq(open.length, 3);
+  open.forEach((at, i) => at.forEach((v, j) => assert.ok(Math.abs(v - closed[i][j]) <= 1, `${closed} became ${open}`)));
 });
 
 // --- moving between files -----------------------------------------------------------

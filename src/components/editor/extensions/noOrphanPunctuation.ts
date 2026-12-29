@@ -62,6 +62,10 @@ function openLinks(state: EditorState, from: number, to: number): { from: number
   return out;
 }
 
+/** A list number has a box of its own (blockLines.ts), which gluing only its
+ *  last digit to the full stop would cut in two. */
+const LIST_NUMBER = /^[\s>]*\d+[.)](?=\s)/;
+
 function build(view: EditorView): DecorationSet {
   const builder = new RangeSetBuilder<Decoration>();
   const { doc } = view.state;
@@ -71,7 +75,9 @@ function build(view: EditorView): DecorationSet {
     while (pos <= to) {
       const line = doc.lineAt(pos);
       const open = openLinks(view.state, line.from, line.to);
+      const number = LIST_NUMBER.exec(line.text)?.[0].length ?? 0;
       for (const [a, b] of gluedRanges(line.text)) {
+        if (b <= number) continue;
         const from = line.from + a;
         const to = line.from + b;
         if (!open.some((l) => l.from < to && l.to > from)) builder.add(from, to, glue);

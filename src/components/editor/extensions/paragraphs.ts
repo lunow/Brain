@@ -1,3 +1,4 @@
+import { textStart } from "./hiddenMarks";
 import { syntaxTree } from "@codemirror/language";
 import { EditorSelection, EditorState, type Extension } from "@codemirror/state";
 import { type Command, type KeyBinding } from "@codemirror/view";
@@ -309,7 +310,7 @@ export function skipSeparator(state: EditorState, head: number, previousHead: nu
     for (let n = line.number + step; n >= 1 && n <= state.doc.lines; n += step) {
       if (!isCollapsedSeparator(state, n)) {
         const candidate = state.doc.line(n);
-        return step === 1 ? candidate.from : candidate.to;
+        return step === 1 ? textStart(state, candidate.from) : candidate.to;
       }
     }
     return null;

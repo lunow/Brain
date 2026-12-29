@@ -150,6 +150,7 @@ function isTypingTransaction(tr: Transaction): boolean {
     tr.isUserEvent("input.paste") ||
     tr.isUserEvent("input.drop") ||
     tr.isUserEvent("input.table") ||
+    tr.isUserEvent("input.task") ||
     tr.isUserEvent("input.frontmatter")
   ) {
     return false;

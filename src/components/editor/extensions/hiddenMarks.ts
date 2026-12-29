@@ -1,6 +1,6 @@
 import { syntaxTree } from "@codemirror/language";
 import { EditorSelection, EditorState, findClusterBreak } from "@codemirror/state";
-import type { Command } from "@codemirror/view";
+import type { Command, KeyBinding } from "@codemirror/view";
 import { linkNodeAt, linkParts } from "./links";
 import { livePreviewField } from "./livePreview";
 import { SmartTextWidget } from "./smartTypographyIntegration";
@@ -43,6 +43,16 @@ function replacedOn(state: EditorState, pos: number, links: boolean): { hidden: 
   return { hidden, glyphs };
 }
 
+/** Where the line's text starts, after its bullet, number or quote marks. */
+export function textStart(state: EditorState, pos: number): number {
+  const line = state.doc.lineAt(pos);
+  let start = line.from;
+  state.field(livePreviewField, false)?.between(line.from, line.to, (from, to, deco) => {
+    if (deco.spec.prefix && from <= start) start = Math.max(start, to);
+  });
+  return start;
+}
+
 /** One character, or one word, from `pos`; never past the line's end. */
 export function stepFrom(state: EditorState, pos: number, dir: 1 | -1, byWord: boolean): number {
   const line = state.doc.lineAt(pos);
@@ -77,6 +87,13 @@ export function settleCaret(state: EditorState, prev: number, head: number): num
     return pos;
   };
 
+  // A bullet or number isn't text to stop in. Leftwards from the text's
+  // start is the line above; Home has its own binding and never gets here.
+  const start = textStart(state, head);
+  if (head < start && (!sameLine || prev >= start)) {
+    return sameLine && prev === start && line.number > 1 ? line.from - 1 : start;
+  }
+
   const settled = outOf(head);
   if (!sameLine) return settled;
   const lo = Math.min(prev, settled);
@@ -107,6 +124,30 @@ export const skipHiddenMarks = EditorState.transactionFilter.of((tr) => {
   if (!changed) return tr;
   return [tr, { selection: EditorSelection.create(ranges, tr.selection.mainIndex), sequential: true }];
 });
+
+/** Home goes to the start of the text, not of its bullet. */
+function toTextStart(extend: boolean): Command {
+  return (view) => {
+    const { state } = view;
+    const sel = state.selection.main;
+    const start = textStart(state, sel.head);
+    if (state.selection.ranges.length !== 1 || start === state.doc.lineAt(sel.head).from || sel.head < start) return false;
+    // On a wrapped line's further rows, Home is the row's start first.
+    const row = view.moveToLineBoundary(sel, false).head;
+    const head = Math.max(row, start);
+    view.dispatch({
+      selection: extend ? EditorSelection.range(sel.anchor, head) : EditorSelection.cursor(head, 1),
+      scrollIntoView: true,
+      userEvent: "select",
+    });
+    return true;
+  };
+}
+
+export const homeKeyBindings: KeyBinding[] = [
+  { key: "Home", run: toTextStart(false), shift: toTextStart(true) },
+  { mac: "Cmd-ArrowLeft", run: toTextStart(false), shift: toTextStart(true) },
+];
 
 const FORMATTED = /^(Emphasis|StrongEmphasis|Strikethrough|InlineCode|Link)$/;
 

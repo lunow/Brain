@@ -7,7 +7,7 @@ import { GFM } from "@lezer/markdown";
 import { livePreviewField } from "./extensions/livePreview";
 import { fenceKeyBindings, fences } from "./extensions/fences";
 import { formatting, formattingKeyBindings } from "./extensions/formatting";
-import { leaveMarksBeforeEnter, skipHiddenMarks } from "./extensions/hiddenMarks";
+import { homeKeyBindings, leaveMarksBeforeEnter, skipHiddenMarks } from "./extensions/hiddenMarks";
 import { listKeyBindings } from "./extensions/lists";
 import { moveKeyBindings } from "./extensions/moveBlocks";
 import { paragraphKeyBindings, paragraphs } from "./extensions/paragraphs";
@@ -94,6 +94,7 @@ export function MarkdownEditor({
         keymap.of([
           // In this order: a key's bindings run until one handles it.
           { key: "Enter", run: leaveMarksBeforeEnter, shift: leaveMarksBeforeEnter },
+          ...homeKeyBindings,
           ...fenceKeyBindings,
           ...moveKeyBindings,
           ...formattingKeyBindings,

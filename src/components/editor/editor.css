@@ -225,24 +225,72 @@
   -webkit-box-decoration-break: clone;
 }
 
-.cm-mkQuote {
+/* Lists and quotes: widths, indents and bars are set per line in
+   extensions/blockLines.ts. */
+.cm-mkQuoteLine {
   color: var(--text-secondary);
-  padding-left: 0.75em;
-  box-shadow: -2px 0 0 var(--border-hairline);
-}
-
-.cm-mkQuoteMark {
-  color: var(--text-tertiary);
-  margin-right: 0.4em;
 }
 
 .cm-mkListMark {
   color: var(--text-tertiary);
 }
 
-.cm-mkTask {
-  font-family: var(--font-mono);
-  color: var(--text-secondary);
+/* The line's negative text-indent is inherited, and these are blocks. */
+.cm-mkMarker,
+.cm-mkMarkerGap {
+  display: inline-block;
+  text-indent: 0;
+}
+
+.cm-mkMarkerGap {
+  width: 0.3em;
+}
+
+.cm-mkBullet,
+.cm-mkNumber {
+  color: var(--text-tertiary);
+}
+
+.cm-mkNumber {
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.cm-mkCheckbox {
+  cursor: pointer;
+}
+
+.cm-mkCheckbox > span {
+  position: relative;
+  display: inline-block;
+  width: 0.85em;
+  height: 0.85em;
+  vertical-align: -0.08em;
+  border: 1.5px solid var(--text-tertiary);
+  border-radius: 3px;
+}
+
+.cm-mkCheckbox:hover > span {
+  border-color: var(--text-secondary);
+}
+
+.cm-mkCheckbox[aria-checked="true"] > span {
+  background: var(--text-tertiary);
+}
+
+.cm-mkCheckbox[aria-checked="true"] > span::after {
+  content: "";
+  position: absolute;
+  left: 32%;
+  top: 8%;
+  width: 24%;
+  height: 52%;
+  border: solid var(--bg-panel);
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+
+.cm-mkDoneLine {
+  color: var(--text-tertiary);
 }
 
 .cm-mkLink {
@@ -281,6 +329,37 @@
   font-family: var(--font-mono);
   font-size: 0.9em;
   font-variant-ligatures: none;
+}
+
+/* A code block being edited, drawn like the rendered one below. The fences
+   take up exactly the space above and below the code there (1em outside, plus
+   the padding), so the code stays in place when the block opens. */
+.cm-content .cm-mkCodeLine {
+  padding: 0 var(--space-4);
+  font-family: var(--font-mono);
+  font-size: var(--type-editor-code);
+  line-height: var(--leading-code);
+  font-variant-ligatures: none;
+  tab-size: 2;
+  background: var(--bg-hover);
+}
+
+.cm-content .cm-mkCodeOpen,
+.cm-content .cm-mkCodeClose {
+  line-height: calc(var(--type-editor-body) + var(--space-3));
+  color: var(--text-tertiary);
+}
+
+.cm-content .cm-mkCodeOpen {
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
+}
+
+.cm-content .cm-mkCodeClose {
+  border-radius: 0 0 var(--radius-md) var(--radius-md);
+}
+
+.cm-mkCodeLine .cm-mkCodeText {
+  font-size: inherit;
 }
 
 .cm-mkCodeBlockContainer {

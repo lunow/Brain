@@ -40,6 +40,10 @@ release is referred to as "Version N".
   next to them, and list items with the item next to them.
 - Backspace at the start of a heading makes it a paragraph, and Enter there
   moves it down. Backspace also joins a paragraph onto a heading or list.
+- Wrapped lines in lists line up under the text, tasks are checkboxes you can
+  click, and a quote has one bar along its whole length.
+- A code block keeps its look while you edit it, and the code doesn't move when
+  it opens.
 - Spaces around `--` stay as you typed them.
 - A click in a code block or diagram opens its source where you clicked, and
   `↓` goes into it instead of over it.
