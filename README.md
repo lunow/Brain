@@ -77,4 +77,5 @@ and switch between them instantly.
 pnpm install
 pnpm tauri dev   # run the desktop app
 pnpm test        # run the test suite
+pnpm test:webkit # type into the editor in WebKitGTK, invisibly (Linux; needs sway and WebKitWebDriver)
 ```
