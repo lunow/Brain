@@ -19,6 +19,22 @@
   cursor: default;
 }
 
+.subTrigger {
+  display: flex;
+  justify-content: space-between;
+}
+
+.choice {
+  position: relative;
+  padding-left: 26px;
+}
+
+.check {
+  position: absolute;
+  left: 9px;
+}
+
+.subTrigger[data-state="open"],
 .item[data-highlighted] {
   background: var(--bg-active);
 }

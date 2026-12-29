@@ -18,6 +18,8 @@ export const page = {
   /** Addresses handed to the browser. */
   opened: [] as string[],
   errors: [] as string[],
+  /** The language of the one workspace all files are in. */
+  language: sessionStorage.getItem("language") ?? undefined,
 };
 window.addEventListener("error", (e) => page.errors.push(e.message));
 window.addEventListener("unhandledrejection", (e) => page.errors.push(String(e.reason)));
@@ -34,6 +36,8 @@ async function invoke(cmd: string, args: Record<string, unknown>): Promise<unkno
     case "plugin:opener|open_url":
       page.opened.push(args.url as string);
       return null;
+    case "get_workspace_roots":
+      return [{ id: "1", path: "/", displayName: "Files", addedAt: 0, language: page.language }];
     case "docs_attention":
       return [];
     case "docs_open":

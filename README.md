@@ -52,6 +52,10 @@ and switch between them instantly.
 
 **Command palette** (`⌘K`) — jump to any file or action without leaving the keyboard.
 
+**Languages** — right-click a workspace to set the language its files are written in (English,
+German or French), which picks the quotes, dashes and hyphenation. Right-click a file to give it
+its own, saved as `lang: de` in its frontmatter.
+
 ## Shortcuts
 
 | Shortcut | Action |

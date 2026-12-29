@@ -1,12 +1,13 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useDroppable } from "@dnd-kit/core";
-import { getFolderStats, revealInFinder, type RootFolder } from "@/lib/tauri-commands";
+import { getFolderStats, revealInFinder, setRootLanguage, type RootFolder } from "@/lib/tauri-commands";
 import { useWorkspaceStore } from "@/stores/workspace";
 import { useFileOperations } from "@/hooks/useFileOperations";
 import { ContextMenu, type ContextMenuEntry } from "@/components/common/ContextMenu";
 import { InlineRenameInput } from "@/components/common/InlineRenameInput";
 import { FolderIcon, FolderOpenIcon } from "@/components/common/icons";
 import { formatRelativeTime } from "@/lib/relativeTime";
+import { LANGUAGES } from "@/components/editor/extensions/language";
 import { displayPath } from "./displayPath";
 import styles from "./WorkspaceRootItem.module.css";
 import { fileManagerName } from "@/lib/platform";
@@ -43,6 +44,12 @@ export function WorkspaceRootItem({ root, homeDir, onRemoveRoot }: WorkspaceRoot
     staleTime: 5_000,
   });
 
+  const queryClient = useQueryClient();
+  const languageMutation = useMutation({
+    mutationFn: (language: string) => setRootLanguage(root.id, language),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["workspaceRoots"] }),
+  });
+
   const { isOver, setNodeRef } = useDroppable({ id: `folder:${root.path}`, data: { kind: "folder", path: root.path } });
 
   const menuItems: ContextMenuEntry[] = [
@@ -51,6 +58,12 @@ export function WorkspaceRootItem({ root, homeDir, onRemoveRoot }: WorkspaceRoot
     "separator",
     { label: "Rename", onSelect: () => startRename(root.path) },
     { label: `Reveal in ${fileManagerName}`, onSelect: () => revealInFinder(root.path) },
+    {
+      label: "Language",
+      value: root.language ?? "en",
+      options: LANGUAGES.map(({ code, label }) => ({ value: code, label })),
+      onChoose: (language) => languageMutation.mutate(language),
+    },
     "separator",
     { label: "Delete", onSelect: () => deleteMutation.mutate(root.path) },
     "separator",

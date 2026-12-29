@@ -21,6 +21,7 @@ import {
 import { useWorkspaceStore } from "@/stores/workspace";
 import { useUiStore } from "@/stores/ui";
 import { fileManagerName } from "@/lib/platform";
+import { useFileLanguage } from "@/hooks/useFileLanguage";
 import { useFileOperations } from "@/hooks/useFileOperations";
 import { ContextMenu, type ContextMenuEntry } from "@/components/common/ContextMenu";
 import { InlineRenameInput } from "@/components/common/InlineRenameInput";
@@ -232,6 +233,7 @@ function TreeFileRow({ file, depth }: { file: MarkdownFileEntry; depth: number }
     if (isSelected) rowRef.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [isSelected]);
 
+  const language = useFileLanguage(file.path);
   const menuItems: ContextMenuEntry[] = [
     {
       label: "Open in New Window",
@@ -242,12 +244,13 @@ function TreeFileRow({ file, depth }: { file: MarkdownFileEntry; depth: number }
     { label: "Rename", onSelect: () => startRename(file.path) },
     { label: "Duplicate", onSelect: () => ops.duplicate(file.path) },
     { label: `Reveal in ${fileManagerName}`, onSelect: () => revealInFinder(file.path) },
+    ...(isCsvPath(file.path) ? [] : [language.menuItem]),
     "separator",
     { label: "Delete", onSelect: () => ops.remove(file.path) },
   ];
 
   return (
-    <ContextMenu items={menuItems}>
+    <ContextMenu items={menuItems} onOpen={isCsvPath(file.path) ? undefined : language.read}>
       <div
         ref={setRowRef}
         {...listeners}

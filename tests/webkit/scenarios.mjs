@@ -245,6 +245,32 @@ scenario("code stays in place when its block opens", async (e) => {
   open.forEach((at, i) => at.forEach((v, j) => assert.ok(Math.abs(v - closed[i][j]) <= 1, `${closed} became ${open}`)));
 });
 
+// --- languages ------------------------------------------------------------------
+
+scenario("a file follows its workspace's language, unless it names its own", async (e) => {
+  await e.open('"a" -- b|', { files: { "/en.md": '---\nlang: en\n---\n\n"a"' } });
+  eq(await e.shown(), "“a” — b");
+  await e.evaluate(`page.language = "de"; refetchWorkspaces()`);
+  await e.sleep(200);
+  eq(await e.shown(), "„a“ – b");
+  eq(await e.evaluate(`document.querySelector(".cm-content").lang`), "de");
+  await e.openFile("/en.md");
+  eq(await e.shown(5), "“a”");
+  eq(await e.evaluate(`document.querySelector(".cm-content").lang`), "en");
+});
+
+scenario("picking a language for the open file keeps the caret in its text", async (e) => {
+  await e.open('"a" b|c');
+  await e.evaluate(`writeFileLanguage("/a.md", "de")`);
+  await e.sleep(200);
+  eq(await e.doc(), '---\nlang: de\n---\n\n"a" b|c');
+  eq(await e.shown(5), "„a“ bc");
+  await e.type("x");
+  await e.evaluate(`writeFileLanguage("/a.md", null)`);
+  await e.sleep(200);
+  eq(await e.doc(), '"a" bx|c');
+});
+
 // --- moving between files -----------------------------------------------------------
 
 for (const width of ["normal", "a4"]) {

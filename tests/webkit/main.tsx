@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { FileEditor } from "@/components/editor/FileEditor";
 import { useGlobalShortcuts } from "@/hooks/useGlobalShortcuts";
+import { writeFileLanguage } from "@/lib/language";
 import { queryClient } from "@/lib/queryClient";
 import { useUiStore, type WidthPreset } from "@/stores/ui";
 import { useWorkspaceStore } from "@/stores/workspace";
@@ -26,6 +27,8 @@ Object.assign(window, {
   page,
   view: () => useUiStore.getState().activeEditorView,
   openFile: (path: string) => useWorkspaceStore.getState().selectFile(path),
+  refetchWorkspaces: () => queryClient.invalidateQueries({ queryKey: ["workspaceRoots"] }),
+  writeFileLanguage,
   currentFile: () => useWorkspaceStore.getState().selectedFilePath,
 });
 

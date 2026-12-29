@@ -8,6 +8,8 @@ import { livePreviewField } from "./extensions/livePreview";
 import { fenceKeyBindings, fences } from "./extensions/fences";
 import { formatting, formattingKeyBindings } from "./extensions/formatting";
 import { homeKeyBindings, leaveMarksBeforeEnter, skipHiddenMarks } from "./extensions/hiddenMarks";
+import type { Locale } from "@/typography/smartText";
+import { language, setWorkspaceLanguage } from "./extensions/language";
 import { listKeyBindings } from "./extensions/lists";
 import { moveKeyBindings } from "./extensions/moveBlocks";
 import { paragraphKeyBindings, paragraphs } from "./extensions/paragraphs";
@@ -47,6 +49,8 @@ interface MarkdownEditorProps {
   /** Scroll to this point once the editor is up (the app restarting on the
    *  file it closed with). Read once at mount. */
   initialScroll?: Pick<ScrollAnchor, "pos" | "offset"> | null;
+  /** The language of a file that doesn't name one. */
+  workspaceLanguage?: Locale;
 }
 
 /**
@@ -65,6 +69,7 @@ export function MarkdownEditor({
   scrollParentRef,
   paged = false,
   initialScroll = null,
+  workspaceLanguage = "en",
 }: MarkdownEditorProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
@@ -110,6 +115,7 @@ export function MarkdownEditor({
         frontmatterClickGuard,
         EditorView.lineWrapping,
         noOrphanPunctuation,
+        language(workspaceLanguage),
         livePreviewField,
         paragraphs,
         skipHiddenMarks,
@@ -152,6 +158,13 @@ export function MarkdownEditor({
     // via a `key` prop rather than syncing the text into this effect.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [resyncs]);
+
+  const appliedLanguage = useRef(workspaceLanguage);
+  useEffect(() => {
+    if (workspaceLanguage === appliedLanguage.current) return;
+    appliedLanguage.current = workspaceLanguage;
+    viewRef.current?.dispatch({ effects: setWorkspaceLanguage(workspaceLanguage) });
+  }, [workspaceLanguage]);
 
   const appliedPaged = useRef(paged);
   useEffect(() => {

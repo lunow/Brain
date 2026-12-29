@@ -1,6 +1,7 @@
-import type { EditorState, Transaction } from "@codemirror/state";
+import type { EditorState } from "@codemirror/state";
 import { Decoration, WidgetType } from "@codemirror/view";
-import { findSmartTypographyMatches, type Locale } from "@/typography/smartText";
+import { findSmartTypographyMatches } from "@/typography/smartText";
+import { detectLocale } from "./language";
 import { rangeIndex } from "./rangeIndex";
 
 export class SmartTextWidget extends WidgetType {
@@ -15,24 +16,6 @@ export class SmartTextWidget extends WidgetType {
     span.textContent = this.text;
     return span;
   }
-}
-
-/** How far into the document the language is looked for. */
-const LOCALE_WITHIN = 500;
-
-/** Whether an edit changed the language, and with it every quote and dash. */
-export function localeChanged(tr: Transaction): boolean {
-  return !!tr.changes.touchesRange(0, LOCALE_WITHIN) && detectLocale(tr.startState) !== detectLocale(tr.state);
-}
-
-/** Reads a `lang:`/`language:` field out of a leading frontmatter block, if any. */
-export function detectLocale(state: EditorState): Locale {
-  const head = state.doc.sliceString(0, Math.min(state.doc.length, LOCALE_WITHIN));
-  const match = head.match(/^---\n[\s\S]*?\blang(?:uage)?:\s*["']?(\w{2})["']?/m);
-  const code = match?.[1]?.toLowerCase();
-  if (code === "de") return "de";
-  if (code === "fr") return "fr";
-  return "en";
 }
 
 export interface DecorationEntry {

@@ -93,6 +93,9 @@ release is referred to as "Version N".
 
 - Files open where you left them again, also when going back and forward with
   `⌃⌥←` and `⌃⌥→`. The positions had stopped being saved.
+- Each workspace has a language, in its right-click menu: English, German or
+  French. It sets the quotes, dashes and hyphenation. A file can have its own,
+  in the same place in its menu, saved as `lang:` in its frontmatter.
 - Changing `lang:` in the frontmatter updates all quotes and dashes at once.
 - The header row has one background color across all columns; the editor's
   toolbar and the right sidebar's header stood out in dark mode.

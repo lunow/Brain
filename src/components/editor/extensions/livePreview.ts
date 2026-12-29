@@ -5,7 +5,8 @@ import { CodeBlockWidget } from "./codeBlockWidget";
 import { FrontmatterWidget } from "./frontmatterWidget";
 import { MermaidWidget } from "./mermaidWidget";
 import { TableWidget } from "./tableWidget";
-import { collectSmartTypographyDecorations, localeChanged } from "./smartTypographyIntegration";
+import { localeChanged } from "./language";
+import { collectSmartTypographyDecorations } from "./smartTypographyIntegration";
 import { collectPathLinkDecorations } from "./pathLink";
 import { topLevelBlockAt } from "./paragraphs";
 import { modClickLabel } from "@/lib/platform";
@@ -708,8 +709,9 @@ export const livePreviewField = StateField.define<DecorationSet>({
     // like this get a chance to rebuild. Without this check, headings/bold
     // past whatever synchronously parsed on load stay as raw "##"/"**"
     // until an unrelated doc or selection change happens to trigger one.
-    if (tr.docChanged || selectionChanged(tr) || syntaxTree(tr.state) !== syntaxTree(tr.startState)) {
-      const regions = localeChanged(tr) ? null : dirtyRegions(tr);
+    const newLocale = localeChanged(tr);
+    if (newLocale || tr.docChanged || selectionChanged(tr) || syntaxTree(tr.state) !== syntaxTree(tr.startState)) {
+      const regions = newLocale ? null : dirtyRegions(tr);
       return regions ? patchDecorations(decorations, tr, regions) : buildDecorations(tr.state);
     }
     return decorations.map(tr.changes);

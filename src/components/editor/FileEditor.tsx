@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, type ReactNode } from "react";
-import { isCsvPath } from "@/lib/tauri-commands";
+import { isCsvPath, getWorkspaceRoots } from "@/lib/tauri-commands";
 import { documents } from "@/lib/documents";
 import { useDocument } from "@/hooks/useDocument";
+import { useQuery } from "@tanstack/react-query";
+import { workspaceLanguageFor } from "@/lib/language";
 import { useWorkspaceStore } from "@/stores/workspace";
 import { useUiStore, hasRightSidebar, RIGHT_SIDEBAR_WIDTH_MIN, RIGHT_SIDEBAR_WIDTH_MAX } from "@/stores/ui";
 import { useReviewStore, EMPTY_SUGGESTIONS } from "@/stores/review";
@@ -84,6 +86,7 @@ function MarkdownFileEditor() {
   const setActiveEditorView = useUiStore((s) => s.setActiveEditorView);
 
   const { loaded, unsaved: dirty } = useDocument(selectedFilePath);
+  const { data: roots, isPending: rootsPending } = useQuery({ queryKey: ["workspaceRoots"], queryFn: getWorkspaceRoots });
   const scrollAreaRef = useRef<HTMLDivElement>(null);
   // A new editor means another file was opened: start it at the top rather
   // than wherever the previous file was scrolled to (the scroll area outlives
@@ -242,7 +245,9 @@ function MarkdownFileEditor() {
     );
   }
 
-  if (!loaded) {
+  // The workspaces, too: they say which quotes to draw, and drawing others
+  // first would show as a flicker. Only ever waited for at launch.
+  if (!loaded || rootsPending) {
     return (
       <div className={styles.wrapper}>
         {!fullscreenActive && (
@@ -289,6 +294,7 @@ function MarkdownFileEditor() {
                 scrollParentRef={scrollAreaRef}
                 paged={widthPreset === "a4"}
                 initialScroll={initialScroll}
+                workspaceLanguage={workspaceLanguageFor(selectedFilePath, roots)}
               />
             </div>
           </div>

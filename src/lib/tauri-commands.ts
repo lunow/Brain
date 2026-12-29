@@ -12,6 +12,8 @@ export interface RootFolder {
   path: string;
   displayName: string;
   addedAt: number;
+  /** What its files are written in unless they say otherwise. */
+  language?: string;
 }
 
 export interface MarkdownFileEntry {
@@ -101,6 +103,10 @@ export function addRootFolder(path: string): Promise<RootFolder> {
 
 export function removeRootFolder(id: string): Promise<void> {
   return invoke("remove_root_folder", { id });
+}
+
+export function setRootLanguage(id: string, language: string): Promise<void> {
+  return invoke("set_root_language", { id, language });
 }
 
 /** Opens the native folder picker; resolves to null if the user cancels. */

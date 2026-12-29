@@ -33,6 +33,10 @@ pub struct RootFolder {
     pub path: String,
     pub display_name: String,
     pub added_at: i64,
+    /// What its files are written in unless they say otherwise: "en", "de"
+    /// or "fr". Not set until it's picked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub language: Option<String>,
 }
 
 fn read_roots(app: &AppHandle) -> Result<Vec<RootFolder>, String> {
@@ -116,6 +120,7 @@ pub fn add_root_folder(
         path,
         display_name,
         added_at: now_millis(),
+        language: None,
     };
 
     roots.push(root.clone());
@@ -137,9 +142,28 @@ pub fn remove_root_folder(
     Ok(())
 }
 
+#[tauri::command(async)]
+pub fn set_root_language(app: AppHandle, id: String, language: String) -> Result<(), String> {
+    let mut roots = read_roots(&app)?;
+    let root = roots.iter_mut().find(|r| r.id == id).ok_or("No such workspace")?;
+    root.language = Some(language);
+    write_roots(&app, &roots)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A list that can't be read would come back empty.
+    #[test]
+    fn reads_workspaces_saved_before_they_had_a_language() {
+        let saved = serde_json::json!({ "id": "1", "path": "/a", "displayName": "a", "addedAt": 1 });
+        let mut root: RootFolder = serde_json::from_value(saved.clone()).unwrap();
+        assert!(root.language.is_none());
+        assert_eq!(serde_json::to_value(&root).unwrap(), saved);
+        root.language = Some("de".into());
+        assert_eq!(serde_json::to_value(&root).unwrap()["language"], "de");
+    }
 
     /// These mutate a process-wide env var, so they share one test to stay
     /// deterministic under the parallel test runner.

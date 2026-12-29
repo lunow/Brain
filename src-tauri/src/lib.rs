@@ -116,6 +116,7 @@ pub fn run() {
             commands::workspace::get_workspace_roots,
             commands::workspace::add_root_folder,
             commands::workspace::remove_root_folder,
+            commands::workspace::set_root_language,
             commands::crud::create_file,
             commands::crud::create_folder,
             commands::crud::reveal_in_finder,
