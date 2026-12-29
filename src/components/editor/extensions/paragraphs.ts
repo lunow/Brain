@@ -320,20 +320,55 @@ export function skipSeparator(state: EditorState, head: number, previousHead: nu
 
 /** Arrow keys and clicks step over the collapsed separator instead of
  *  parking an invisible caret on it. Only pure navigation is filtered: a
- *  typed Enter legitimately leaves the caret on a fresh, visible empty line. */
+ *  typed Enter legitimately leaves the caret on a fresh, visible empty line.
+ *  Of selections only those being extended by a key are: a triple click ends
+ *  on the separator too, and taking that further would select the break. */
 const keepCaretOffSeparators = EditorState.transactionFilter.of((tr) => {
   if (tr.docChanged || !tr.selection) return tr;
-  const previousHead = tr.startState.selection.main.head;
+  const before = tr.startState.selection.main;
+  const byKey = tr.isUserEvent("select") && !tr.isUserEvent("select.pointer") && tr.selection.ranges.length === 1;
   let changed = false;
   const ranges = tr.selection.ranges.map((range) => {
-    if (!range.empty) return range;
-    const target = skipSeparator(tr.state, range.head, previousHead);
+    if (!range.empty && !(byKey && range.anchor === before.anchor)) return range;
+    const target = skipSeparator(tr.state, range.head, before.head);
     if (target === null) return range;
     changed = true;
-    return EditorSelection.cursor(target);
+    return range.empty ? EditorSelection.cursor(target) : EditorSelection.range(range.anchor, target);
   });
   if (!changed) return tr;
   return [tr, { selection: EditorSelection.create(ranges, tr.selection.mainIndex), sequential: true }];
 });
+
+/** Up and Down over a separator, staying in the same column. (The filter
+ *  above only knows the line to go to, not where in it.) */
+function acrossSeparator(forward: boolean, extend: boolean): Command {
+  return (view) => {
+    const { state } = view;
+    const { main, ranges } = state.selection;
+    // Without Shift, a selection first collapses to its end.
+    if (ranges.length !== 1 || (!extend && !main.empty)) return false;
+    const onto = view.moveVertically(main, forward);
+    const target = skipSeparator(state, onto.head, main.head);
+    if (target === null) return false;
+    const beyond = view.moveVertically(onto, forward);
+    // Not on that line: it's drawn as a block, which a vertical move jumps.
+    const sameLine = state.doc.lineAt(beyond.head).from === state.doc.lineAt(target).from;
+    const head = sameLine ? beyond.head : target;
+    const { goalColumn } = beyond;
+    view.dispatch({
+      selection: extend
+        ? EditorSelection.range(main.anchor, head, goalColumn)
+        : EditorSelection.cursor(head, beyond.assoc, undefined, goalColumn),
+      scrollIntoView: true,
+      userEvent: "select",
+    });
+    return true;
+  };
+}
+
+export const separatorKeyBindings: KeyBinding[] = [
+  { key: "ArrowUp", run: acrossSeparator(false, false), shift: acrossSeparator(false, true) },
+  { key: "ArrowDown", run: acrossSeparator(true, false), shift: acrossSeparator(true, true) },
+];
 
 export const paragraphs: Extension = keepCaretOffSeparators;

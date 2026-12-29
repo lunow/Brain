@@ -12,7 +12,7 @@ import type { Locale } from "@/typography/smartText";
 import { language, setWorkspaceLanguage } from "./extensions/language";
 import { listKeyBindings } from "./extensions/lists";
 import { moveKeyBindings } from "./extensions/moveBlocks";
-import { paragraphKeyBindings, paragraphs } from "./extensions/paragraphs";
+import { paragraphKeyBindings, separatorKeyBindings, paragraphs } from "./extensions/paragraphs";
 import { noOrphanPunctuation } from "./extensions/noOrphanPunctuation";
 import { expandSelectionExtension, expandSelectionKeyBindings } from "./extensions/expandSelection";
 import { pathLinkClickHandler } from "./extensions/pathLink";
@@ -107,6 +107,7 @@ export function MarkdownEditor({
           ...expandSelectionKeyBindings,
           ...listKeyBindings,
           ...paragraphKeyBindings,
+          ...separatorKeyBindings,
           ...defaultKeymap,
           ...historyKeymap,
         ]),

@@ -37,6 +37,31 @@ scenario("Ctrl+B is for what's typed next, and spaces don't show the marks", asy
   eq(await e.doc(), "word **foo bar** on|");
 });
 
+for (const shift of ["", "Shift+"]) {
+  scenario(`${shift}Up and ${shift}Down never stop in the gap between blocks`, async (e) => {
+    const lines = ["First paragraph.", "Second one here.", "# A heading here", "Another paragraph."];
+    await e.open(lines.join("\n\n").replace("First", "Fir|st"));
+    const { x } = await e.caret();
+    for (const [key, order] of [["ArrowDown", [1, 2, 3]], ["ArrowUp", [2, 1, 0]]]) {
+      for (const i of order) {
+        await e.press(shift + key);
+        const line = await e.evaluate("view().state.doc.lineAt(view().state.selection.main.head).text");
+        eq(line, lines[i]);
+        const at = (await e.caret()).x;
+        assert.ok(Math.abs(at - x) < 15, `${key} moved sideways, from ${x} to ${at}`);
+      }
+    }
+  });
+}
+
+scenario("Shift+Right and Shift+Left cross the gap in one step", async (e) => {
+  await e.open("ab|\n\ncd");
+  await e.press("Shift+ArrowRight");
+  eq(await e.doc(), "ab\n\n|cd");
+  await e.press("Shift+ArrowLeft");
+  eq(await e.doc(), "ab|\n\ncd");
+});
+
 // --- links --------------------------------------------------------------------
 
 scenario("a link shows its markdown while the caret is inside", async (e) => {

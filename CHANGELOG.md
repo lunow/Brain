@@ -45,6 +45,8 @@ release is referred to as "Version N".
 - A code block keeps its look while you edit it, and the code doesn't move when
   it opens.
 - Selecting several paragraphs no longer paints a bar between them.
+- `⇧↑`, `⇧↓`, `⇧←` and `⇧→` step over the gap between paragraphs instead of
+  stopping in it, and `↑` stays in the same column.
 - Spaces around `--` stay as you typed them.
 - A click in a code block or diagram opens its source where you clicked, and
   `↓` goes into it instead of over it.
