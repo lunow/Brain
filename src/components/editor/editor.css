@@ -155,6 +155,13 @@
   overflow: hidden;
 }
 
+/* Nor does a selection across it show there: WebKit would fill the gap from
+   edge to edge, like a selected empty line. */
+.cm-mkBlank::selection,
+.cm-mkBlank *::selection {
+  background-color: transparent;
+}
+
 .cm-content .cm-mkGapTight {
   height: calc(0.875rem * var(--editor-font-scale));
 }
