@@ -5,11 +5,12 @@ import { CodeBlockWidget } from "./codeBlockWidget";
 import { FrontmatterWidget } from "./frontmatterWidget";
 import { MermaidWidget } from "./mermaidWidget";
 import { TableWidget } from "./tableWidget";
-import { collectSmartTypographyDecorations } from "./smartTypographyIntegration";
+import { collectSmartTypographyDecorations, localeChanged } from "./smartTypographyIntegration";
 import { collectPathLinkDecorations } from "./pathLink";
 import { topLevelBlockAt } from "./paragraphs";
 import { modClickLabel } from "@/lib/platform";
 import { autolinkHref } from "@/lib/notePaths";
+import { linkParts, isLinkOpen } from "./links";
 
 /**
  * WYSIWYG-style "live preview": the document stays plain-text markdown at
@@ -24,7 +25,9 @@ import { autolinkHref } from "@/lib/notePaths";
  * the closing `**`), its marks collapse immediately rather than waiting for
  * the cursor to leave the line. Heading marks are the exception: they hang
  * in the left margin (HangingMarkWidget), visible while being typed and
- * while the caret is on the heading, so showing them never moves the text. Toggling formatting on a selection (bold,
+ * while the caret is on the heading, so showing them never moves the text.
+ * Links are the other one: with the caret inside, `[text](address)` shows in
+ * full, as the only place to see and change the address (links.ts). Toggling formatting on a selection (bold,
  * italic) is expected to go through the Mod-b/Mod-i commands in
  * MarkdownEditor.tsx rather than requiring the marks to be manually typed
  * or deleted while hidden.
@@ -140,18 +143,29 @@ interface BlankLineRun {
   /** Line numbers of the first and last blank line of the run, inclusive. */
   from: number;
   to: number;
-  /** The run is followed by a paragraph, so it separates two paragraphs of
-   *  one block of thought and gets the tighter gap. */
-  leadsIntoParagraph: boolean;
+  /** The run is followed by more of the same train of thought, and gets the
+   *  tighter gap (see gapIsTight). */
+  leadsOn: boolean;
+}
+
+/** Whether the block starting at `line` belongs with the text above it: a
+ *  paragraph, or the list or quote it introduces. Those are also what a new
+ *  paragraph can turn into as it's typed ("- ", "> "), so the line doesn't
+ *  jump when it does. A "#" is no heading until it has a title. */
+function gapIsTight(state: EditorState, line: number): boolean {
+  const { from, to, text } = state.doc.line(line);
+  const block = topLevelBlockAt(state, from + text.length - text.trimStart().length);
+  if (block in HEADING_CLASS) return isEmptyHeading(state.sliceDoc(from, to));
+  return /^(Paragraph|BulletList|OrderedList|Blockquote)$/.test(block);
 }
 
 /**
  * Paragraph spacing: the one blank line that separates two blocks is never
  * shown as a line. It collapses to nothing and becomes a gap of
  * paragraph-sized space instead (caret handling for it lives in
- * paragraphs.ts). A run of paragraphs reads as one block of thought and gets
- * the tighter gap; the last paragraph before something else (a heading, a
- * list, the end of the document) gets more room to close the group off.
+ * paragraphs.ts). Paragraphs, lists and quotes read as one block of thought
+ * and get the tighter gap; the last of them before something else (a heading,
+ * code, the end of the document) gets more room to close the group off.
  *
  * Every further blank line is an empty line the writer put there on purpose
  * — Enter on an empty line adds one — and is shown as a real, full-height
@@ -192,8 +206,7 @@ function collectBlankLineRuns(state: EditorState, from: number, to: number): Bla
       runs.push({
         from: i,
         to: next - 1,
-        leadsIntoParagraph:
-          next <= lineCount && topLevelBlockAt(state, state.doc.line(next).from) === "Paragraph",
+        leadsOn: next <= lineCount && gapIsTight(state, next),
       });
     }
 
@@ -210,7 +223,20 @@ function collectBlankLineDecorations(state: EditorState, from: number, to: numbe
     return state.selection.ranges.some((r) => r.empty && r.head >= line.from && r.head <= line.to);
   };
 
+  const gap = (n: number, tight: boolean) => {
+    const at = state.doc.line(n).from;
+    const deco = Decoration.line({ class: "cm-mkBlank " + (tight ? "cm-mkGapTight" : "cm-mkGapLoose") });
+    out.push({ from: at, to: at, isLine: true, deco });
+  };
+
   for (const run of collectBlankLineRuns(state, from, to)) {
+    // Enter between two paragraphs: the caret's empty line, one more blank
+    // line, then text. The first letter makes that blank line a separator,
+    // so it's drawn as one already; the text below would jump up otherwise.
+    const last = run.to;
+    const opened = last > run.from && last < state.doc.lines && hasCaret(last - 1);
+    if (opened && last - 1 !== run.from) gap(last, run.leadsOn);
+    if (opened && run.from === 1 && last === 2) gap(last, run.leadsOn);
     // Blank lines at the top of the document separate nothing.
     if (run.from === 1) continue;
     const separator = hasCaret(run.from) ? run.from + 1 : run.from;
@@ -219,13 +245,7 @@ function collectBlankLineDecorations(state: EditorState, from: number, to: numbe
     // empty lines kept on purpose — is a paragraph to come, so the gap above
     // it is the tight one; sizing it by what follows the whole run would
     // make it loose until the first keystroke and then snap tight.
-    const leadsIntoParagraph = separator < run.to || run.leadsIntoParagraph;
-    out.push({
-      from: state.doc.line(separator).from,
-      to: state.doc.line(separator).from,
-      isLine: true,
-      deco: Decoration.line({ class: "cm-mkBlank " + (leadsIntoParagraph ? "cm-mkGapTight" : "cm-mkGapLoose") }),
-    });
+    gap(separator, separator < run.to || run.leadsOn);
   }
 
   return out;
@@ -431,15 +451,12 @@ function decorationsIn(state: EditorState, from: number, to: number): PendingDec
 
       if (type === "URL") {
         smartTextExcluded.push({ from: node.from, to: node.to });
-        // Only the `(url)` half of `[text](url)` is syntax. A URL anywhere
-        // else — a bare email or web address (GFM autolinks), or the inside
-        // of `<…>` — IS the text: hiding it made an email vanish as it was
-        // typed. Render it as a link to itself instead.
+        // The address in `[text](address)` is handled with its link (below). A
+        // URL anywhere else — a bare email or web address (GFM autolinks), or
+        // the inside of `<…>` — IS the text: hiding it made an email vanish as
+        // it was typed. Render it as a link to itself instead.
         const parent = node.node.parent?.name;
-        if (parent === "Link" || parent === "Image") {
-          hideMark(node);
-          return;
-        }
+        if (parent === "Link" || parent === "Image") return;
         const href = autolinkHref(state.doc.sliceString(node.from, node.to));
         pending.push({
           from: node.from,
@@ -449,20 +466,28 @@ function decorationsIn(state: EditorState, from: number, to: number): PendingDec
         return;
       }
       if (type === "LinkMark") {
-        hideMark(node);
+        const parent = node.node.parent?.name;
+        if (parent !== "Link" && parent !== "Image") hideMark(node);
         return;
       }
-      if (type === "Link") {
-        const urlNode = node.node.getChild("URL");
-        const href = urlNode ? state.doc.sliceString(urlNode.from, urlNode.to) : undefined;
-        pending.push({
-          from: node.from,
-          to: node.to,
-          deco: Decoration.mark({
-            class: "cm-mkLink",
-            attributes: href ? { "data-href": href, title: `${modClickLabel} to open` } : undefined,
-          }),
-        });
+      if (type === "Link" || type === "Image") {
+        const link = linkParts(state, node.node);
+        // `[text]` on its own is just that, unless the rest is yet to come.
+        if (!link) return;
+        const { text, href } = link;
+        const attributes = href ? { "data-href": href, title: `${modClickLabel} to open` } : undefined;
+        if (type === "Link" && text.from < text.to) {
+          pending.push({ from: text.from, to: text.to, deco: Decoration.mark({ class: "cm-mkLink", attributes }) });
+        }
+        const open = isLinkOpen(state, link);
+        for (const part of [
+          { from: link.from, to: text.from },
+          { from: text.to, to: link.to },
+        ]) {
+          smartTextExcluded.push(part);
+          const deco = open ? Decoration.mark({ class: "cm-mkLinkSyntax", attributes }) : Decoration.replace({ link: true });
+          pending.push({ ...part, deco });
+        }
         return;
       }
 
@@ -696,7 +721,7 @@ export const livePreviewField = StateField.define<DecorationSet>({
     // past whatever synchronously parsed on load stay as raw "##"/"**"
     // until an unrelated doc or selection change happens to trigger one.
     if (tr.docChanged || selectionChanged(tr) || syntaxTree(tr.state) !== syntaxTree(tr.startState)) {
-      const regions = dirtyRegions(tr);
+      const regions = localeChanged(tr) ? null : dirtyRegions(tr);
       return regions ? patchDecorations(decorations, tr, regions) : buildDecorations(tr.state);
     }
     return decorations.map(tr.changes);

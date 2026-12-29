@@ -255,6 +255,13 @@
   cursor: pointer;
 }
 
+/* A link's own markdown, shown while the caret is in the link. The address
+   may break anywhere, so a long one wraps instead of leaving the page. */
+.cm-mkLinkSyntax {
+  color: var(--text-tertiary);
+  overflow-wrap: anywhere;
+}
+
 .cm-mkPathLink {
   text-decoration: underline;
   text-decoration-color: var(--text-tertiary);

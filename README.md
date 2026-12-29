@@ -57,6 +57,8 @@ and switch between them instantly.
 | Shortcut | Action |
 | --- | --- |
 | `⌘K` | Open command palette |
+| `⌘B` / `⌘I` | Bold / italic, for the selection or what you type next |
+| `⌃⇧↓` | Open the link the cursor is in |
 | `⌘N` | New file |
 | `⌥⌘N` | New folder |
 | `⌘W` | Close file |

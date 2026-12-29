@@ -169,6 +169,9 @@ function serializeTable(parsed: ParsedTable): string {
   return lines.join("\n");
 }
 
+/** Sent to a cell to start editing it. */
+const EDIT_CELL = "brain-edit-cell";
+
 /**
  * Wires a single th/td for click-to-edit: the cell shows rendered inline
  * markdown (bold/code/italic as real elements) until clicked, at which
@@ -178,13 +181,16 @@ function serializeTable(parsed: ParsedTable): string {
  * back into the document; CM6 then rebuilds this widget from fresh source,
  * which naturally restores the rendered (non-editable) view.
  */
-function attachCellEditing(cell: HTMLElement, getRaw: () => string, setRaw: (text: string) => void, commit: () => void) {
-  cell.addEventListener("mousedown", (e) => {
-    // Right/middle-click reach this cell too (e.g. to open the row/column
-    // context menu) — only a plain left click should enter edit mode.
-    if (e.button !== 0) return;
-    if (cell.isContentEditable) return;
-    e.preventDefault();
+function attachCellEditing(
+  cell: HTMLElement,
+  getRaw: () => string,
+  setRaw: (text: string) => void,
+  commit: () => void,
+  /** Tab: finish this cell and edit the one after (or before) it. */
+  goOn: (cell: HTMLElement, step: 1 | -1) => void,
+) {
+  cell.dataset.cell = "";
+  const edit = () => {
     const raw = getRaw();
     cell.textContent = raw;
     cell.contentEditable = "true";
@@ -194,12 +200,24 @@ function attachCellEditing(cell: HTMLElement, getRaw: () => string, setRaw: (tex
     const sel = window.getSelection();
     sel?.removeAllRanges();
     sel?.addRange(range);
+  };
+  cell.addEventListener("mousedown", (e) => {
+    // Right/middle-click reach this cell too (e.g. to open the row/column
+    // context menu) — only a plain left click should enter edit mode.
+    if (e.button !== 0) return;
+    if (cell.isContentEditable) return;
+    e.preventDefault();
+    edit();
   });
+  cell.addEventListener(EDIT_CELL, edit);
 
   cell.addEventListener("keydown", (e) => {
     if (e.key === "Enter") {
       e.preventDefault();
       cell.blur();
+    } else if (e.key === "Tab") {
+      e.preventDefault();
+      goOn(cell, e.shiftKey ? -1 : 1);
     } else if (e.key === "Escape") {
       e.preventDefault();
       // This Escape only cancels the edit. Past the blur below nothing marks
@@ -394,6 +412,22 @@ export class TableWidget extends WidgetType {
       if (scrollParent && scrollTop !== undefined) scrollParent.scrollTop = scrollTop;
     };
 
+    const goOn = (cell: HTMLElement, step: 1 | -1) => {
+      const cellsOf = (el: HTMLElement) => [...el.querySelectorAll<HTMLElement>("[data-cell]")];
+      const next = cellsOf(container).indexOf(cell) + step;
+      if (next < 0) return;
+      const from = view.posAtDOM(container);
+      // Finishing a changed cell rebuilds the table's DOM, so look it up anew.
+      const current = () =>
+        [...view.contentDOM.querySelectorAll<HTMLElement>(".cm-mkTableContainer")].find((el) => view.posAtDOM(el) === from);
+      cell.blur();
+      // Past the last cell: a new row.
+      const now = current();
+      if (now && next >= cellsOf(now).length) now.querySelector<HTMLElement>(".cm-mkTableAddRowStrip button")?.click();
+      const after = current();
+      if (after) cellsOf(after)[next]?.dispatchEvent(new Event(EDIT_CELL));
+    };
+
     const table = document.createElement("table");
     table.className = "cm-mkTable";
 
@@ -425,6 +459,7 @@ export class TableWidget extends WidgetType {
           parsed.headerCells[i] = text;
         },
         commit,
+        goOn,
       );
 
       const grip = createGripIcon();
@@ -528,6 +563,7 @@ export class TableWidget extends WidgetType {
             parsed.rows[r][c] = text;
           },
           commit,
+          goOn,
         );
         tr.appendChild(td);
       });

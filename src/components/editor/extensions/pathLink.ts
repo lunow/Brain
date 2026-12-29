@@ -14,6 +14,9 @@ export interface DecorationEntry {
 // delimiter characters that would make it ambiguous with surrounding syntax
 // (parens/brackets/angle brackets already used by links and autolinks).
 const PATH_PATTERN = /\/[^\s()<>[\]]+/g;
+// What a path can't directly follow: in "and/or", "24/7" or "~/notes" the
+// slash belongs to the word before it.
+const PART_OF_WORD = /[\p{L}\p{N}\p{M}.~/%-]/u;
 // Trailing punctuation is almost never part of the path itself ("see /a/b.").
 const TRAILING_PUNCTUATION = /[.,;:!?]+$/;
 
@@ -42,6 +45,7 @@ export function collectPathLinkDecorations(
   while ((match = PATH_PATTERN.exec(text))) {
     let from = match.index;
     let to = from + match[0].length;
+    if (from > 0 && PART_OF_WORD.test(text[from - 1])) continue;
     const trimMatch = text.slice(from, to).match(TRAILING_PUNCTUATION);
     if (trimMatch) to -= trimMatch[0].length;
     if (to <= from + 1) continue; // just "/" or nothing left after trimming

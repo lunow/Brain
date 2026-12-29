@@ -1,13 +1,33 @@
-import { EditorView } from "@codemirror/view";
+import { EditorView, type KeyBinding } from "@codemirror/view";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { getWorkspaceRoots } from "@/lib/tauri-commands";
 import { SCHEME_PATTERN, resolveLocalLink } from "@/lib/notePaths";
 import { useWorkspaceStore } from "@/stores/workspace";
+import { hrefAt } from "./links";
 
 async function openLocalLink(href: string, currentFilePath: string) {
   const roots = await getWorkspaceRoots();
   const target = resolveLocalLink(href, currentFilePath, roots);
   if (target) useWorkspaceStore.getState().selectFile(target);
+}
+
+function openHref(href: string, currentFilePath: string | null) {
+  if (SCHEME_PATTERN.test(href)) void openUrl(href);
+  else if (currentFilePath) void openLocalLink(href, currentFilePath);
+}
+
+/** Ctrl-Shift-Down opens the link the caret is in or next to, as Cmd/Ctrl-
+ *  click does. Anywhere else the key keeps its own meaning. */
+export function openLinkKeyBinding(getCurrentFilePath: () => string | null): KeyBinding {
+  return {
+    key: "Ctrl-Shift-ArrowDown",
+    run: (view) => {
+      const href = hrefAt(view.state, view.state.selection.main.head);
+      if (!href) return false;
+      openHref(href, getCurrentFilePath());
+      return true;
+    },
+  };
 }
 
 /**
@@ -28,13 +48,7 @@ export function mdLinkClickHandler(getCurrentFilePath: () => string | null) {
       if (!href) return false;
       event.preventDefault();
 
-      if (SCHEME_PATTERN.test(href)) {
-        openUrl(href);
-        return true;
-      }
-
-      const currentFilePath = getCurrentFilePath();
-      if (currentFilePath) openLocalLink(href, currentFilePath);
+      openHref(href, getCurrentFilePath());
       return true;
     },
   });

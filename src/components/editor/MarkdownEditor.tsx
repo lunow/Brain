@@ -5,12 +5,14 @@ import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { GFM } from "@lezer/markdown";
 import { livePreviewField } from "./extensions/livePreview";
-import { formattingKeyBindings } from "./extensions/formatting";
+import { formatting, formattingKeyBindings } from "./extensions/formatting";
+import { leaveMarksBeforeEnter, skipHiddenMarks } from "./extensions/hiddenMarks";
+import { listKeyBindings } from "./extensions/lists";
 import { paragraphKeyBindings, paragraphs } from "./extensions/paragraphs";
 import { noOrphanPunctuation } from "./extensions/noOrphanPunctuation";
 import { expandSelectionExtension, expandSelectionKeyBindings } from "./extensions/expandSelection";
 import { pathLinkClickHandler } from "./extensions/pathLink";
-import { mdLinkClickHandler } from "./extensions/mdLink";
+import { mdLinkClickHandler, openLinkKeyBinding } from "./extensions/mdLink";
 import { pasteLinkHandler } from "./extensions/pasteLink";
 import { afterFrontmatter, frontmatterClickGuard, frontmatterExtension } from "./extensions/frontmatter";
 import { editorTheme } from "./extensions/theme";
@@ -88,19 +90,25 @@ export function MarkdownEditor({
         collab({ startVersion: snapshot.version, clientID: newClientId() }),
         history(),
         keymap.of([
+          // In this order: a key's bindings run until one handles it.
+          { key: "Enter", run: leaveMarksBeforeEnter, shift: leaveMarksBeforeEnter },
           ...formattingKeyBindings,
+          openLinkKeyBinding(() => filePath),
           ...expandSelectionKeyBindings,
+          ...listKeyBindings,
           ...paragraphKeyBindings,
           ...defaultKeymap,
           ...historyKeymap,
         ]),
         expandSelectionExtension,
-        markdown({ base: markdownLanguage, extensions: [GFM, frontmatterExtension] }),
+        markdown({ base: markdownLanguage, extensions: [GFM, frontmatterExtension], addKeymap: false }),
         frontmatterClickGuard,
         EditorView.lineWrapping,
         noOrphanPunctuation,
         livePreviewField,
         paragraphs,
+        skipHiddenMarks,
+        formatting,
         pathLinkClickHandler,
         mdLinkClickHandler(() => filePath),
         pasteLinkHandler,

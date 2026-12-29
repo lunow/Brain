@@ -67,15 +67,14 @@ export function findSmartTypographyMatches(text: string, locale: Locale): SmartM
       continue;
     }
 
-    // Dash: "word--word" (en usage: em dash, no spaces) or the same
-    // pattern in German usage (en dash, spaced).
+    // Dash: an em dash, or in German an en dash with spaces around it.
+    // Spaces that were typed stay as they are: taking them into the dash
+    // made the space bar seem dead, and the next word jump. German supplies
+    // the ones missing in "Wort--Wort".
     if (ch === "-" && next === "-") {
-      let from = i;
-      let to = i + 2;
-      if (text[from - 1] === " ") from -= 1;
-      if (text[to] === " ") to += 1;
-      const replacement = locale === "de" ? " – " : "—";
-      matches.push({ from, to, replacement });
+      const spaced = locale === "de" && /\S/.test(prev);
+      const to = spaced && text[i + 2] === " " ? i + 3 : i + 2;
+      matches.push({ from: i, to, replacement: spaced ? " – " : locale === "de" ? "–" : "—" });
       i += 2;
       continue;
     }

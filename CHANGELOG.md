@@ -24,6 +24,24 @@ release is referred to as "Version N".
 
 - A `#` you just typed sits right next to the cursor and moves further into
   the margin once you type the space, so you can see whether it's there.
+- The arrow keys move one visible character at a time. They no longer get
+  stuck in the hidden parts of formatted text.
+- Backspace next to bold text or a link deletes the last letter instead of
+  breaking the formatting.
+- `⌘B` and `⌘I` with nothing selected apply to what you type next, and
+  pressing them again stops. No more stray asterisks, or a line across the
+  page, and bold text stays bold while you type a space.
+- A link shows its markdown while the cursor is in it, so you can see and
+  change the address. `⌃⇧↓` opens it, as a `⌘`-click (Linux: Ctrl+click) does.
+- The text below stays put when you start a new paragraph between two others,
+  and the line you're on when it becomes a list or a quote. Lists and quotes
+  sit a little closer to the paragraph above them.
+- Spaces around `--` stay as you typed them.
+- Enter on an empty list item ends the list, and what you type next is a
+  paragraph of its own.
+- Tab and `⇧Tab` move list items in and out. In a table, Tab goes to the next
+  cell and adds a row after the last one.
+- "and/or", "24/7" and the like are no longer underlined as file paths.
 
 **Frontmatter**
 
@@ -61,6 +79,9 @@ release is referred to as "Version N".
 
 **Fixes**
 
+- Files open where you left them again, also when going back and forward with
+  `⌃⌥←` and `⌃⌥→`. The positions had stopped being saved.
+- Changing `lang:` in the frontmatter updates all quotes and dashes at once.
 - The header row has one background color across all columns; the editor's
   toolbar and the right sidebar's header stood out in dark mode.
 

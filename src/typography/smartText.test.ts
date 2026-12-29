@@ -22,8 +22,8 @@ describe("smartenText — English", () => {
     expect(smartenText("wait--really?", "en")).toBe("wait—really?");
   });
 
-  it("converts a spaced double hyphen to an em dash, collapsing the spaces", () => {
-    expect(smartenText("wait -- really?", "en")).toBe("wait—really?");
+  it("keeps the spaces typed around a double hyphen", () => {
+    expect(smartenText("wait -- really?", "en")).toBe("wait — really?");
   });
 
   it("converts an ellipsis to a single glyph", () => {
@@ -61,6 +61,8 @@ describe("smartenText — German", () => {
 
   it("converts a double hyphen to a spaced en dash", () => {
     expect(smartenText("Moment--wirklich?", "de")).toBe("Moment – wirklich?");
+    expect(smartenText("Moment -- wirklich?", "de")).toBe("Moment – wirklich?");
+    expect(smartenText("-- wirklich?", "de")).toBe("– wirklich?");
   });
 
   it("inserts a no-break space before a percent sign", () => {

@@ -145,8 +145,10 @@ const joinWithPrevious: Command = (view) => {
   const before = state.doc.line(line.number - 2);
   if (isBlankText(before.text)) return false;
 
+  // An empty line below a list is where Enter on an empty item leaves the
+  // caret (lists.ts): Backspace goes back to the end of the last item.
   const joinable = isBlankText(line.text)
-    ? isProse(blockOfLine(state, before.number))
+    ? isProse(blockOfLine(state, before.number)) || /List$/.test(blockOfLine(state, before.number))
     : blockOfLine(state, line.number) === "Paragraph" && blockOfLine(state, before.number) === "Paragraph";
   if (!joinable) return false;
 
@@ -234,6 +236,21 @@ export const paragraphKeyBindings: KeyBinding[] = [
   { key: "Delete", run: (view) => removeHardBreakForward(view) || joinWithNext(view) },
 ];
 
+/** The blank line under the caret's own empty line, with text right after it:
+ *  drawn as the gap it's about to become (livePreview.ts). */
+function isGapBelowCaret(state: EditorState, lineNumber: number, previousHead: number): boolean {
+  const from = state.doc.lineAt(previousHead).number;
+  return (
+    from === lineNumber - 1 &&
+    from > 2 &&
+    lineNumber < state.doc.lines &&
+    isBlankText(state.doc.line(from).text) &&
+    isBlankText(state.doc.line(from - 1).text) &&
+    !isBlankText(state.doc.line(lineNumber + 1).text) &&
+    isSeparatorBlank(state, lineNumber)
+  );
+}
+
 /**
  * Where a navigation-only selection change should put a caret that landed on
  * a collapsed separator line: the next paragraph when moving forward, the
@@ -242,7 +259,7 @@ export const paragraphKeyBindings: KeyBinding[] = [
  */
 export function skipSeparator(state: EditorState, head: number, previousHead: number): number | null {
   const line = state.doc.lineAt(head);
-  if (!isCollapsedSeparator(state, line.number)) return null;
+  if (!isCollapsedSeparator(state, line.number) && !isGapBelowCaret(state, line.number, previousHead)) return null;
 
   const forward = head > previousHead;
   const scan = (step: 1 | -1): number | null => {

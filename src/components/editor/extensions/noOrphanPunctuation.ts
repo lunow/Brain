@@ -1,5 +1,7 @@
-import { Prec, RangeSetBuilder } from "@codemirror/state";
+import { syntaxTree } from "@codemirror/language";
+import { type EditorState, Prec, RangeSetBuilder } from "@codemirror/state";
 import { Decoration, EditorView, ViewPlugin, type DecorationSet, type ViewUpdate } from "@codemirror/view";
+import { isLinkOpen, linkParts } from "./links";
 
 /**
  * Keeps punctuation on the line of the word it touches, so a wrapped line
@@ -43,6 +45,23 @@ export function gluedRanges(text: string): [number, number][] {
 // span's first or last character, and a non-inclusive mark stops short of it.
 const glue = Decoration.mark({ class: "cm-nowrap", inclusive: true });
 
+/** Links showing their markdown on this line: an address must be able to
+ *  wrap, so nothing in them is glued. */
+function openLinks(state: EditorState, from: number, to: number): { from: number; to: number }[] {
+  const out: { from: number; to: number }[] = [];
+  if (!state.selection.ranges.some((r) => r.from <= to && r.to >= from)) return out;
+  syntaxTree(state).iterate({
+    from,
+    to,
+    enter: (n) => {
+      if (n.name !== "Link" && n.name !== "Image") return;
+      const link = linkParts(state, n.node);
+      if (link && isLinkOpen(state, link)) out.push(link);
+    },
+  });
+  return out;
+}
+
 function build(view: EditorView): DecorationSet {
   const builder = new RangeSetBuilder<Decoration>();
   const { doc } = view.state;
@@ -51,7 +70,12 @@ function build(view: EditorView): DecorationSet {
     let pos = Math.max(from, done + 1);
     while (pos <= to) {
       const line = doc.lineAt(pos);
-      for (const [a, b] of gluedRanges(line.text)) builder.add(line.from + a, line.from + b, glue);
+      const open = openLinks(view.state, line.from, line.to);
+      for (const [a, b] of gluedRanges(line.text)) {
+        const from = line.from + a;
+        const to = line.from + b;
+        if (!open.some((l) => l.from < to && l.to > from)) builder.add(from, to, glue);
+      }
       done = line.to;
       pos = line.to + 1;
     }
@@ -72,7 +96,7 @@ export const noOrphanPunctuation = [
         this.decorations = build(view);
       }
       update(update: ViewUpdate) {
-        if (update.docChanged || update.viewportChanged) this.decorations = build(update.view);
+        if (update.docChanged || update.viewportChanged || update.selectionSet) this.decorations = build(update.view);
       }
     },
     { decorations: (p) => p.decorations },
