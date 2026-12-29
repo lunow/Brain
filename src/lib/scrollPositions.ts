@@ -61,9 +61,11 @@ function positions(): Map<string, ScrollPosition> {
   return cache;
 }
 
-function persist() {
+/** Takes the changed map rather than asking positions() for it, which would
+ *  read the stored one again and lose the change. */
+function persist(map: Map<string, ScrollPosition>) {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(Object.fromEntries(positions())));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(Object.fromEntries(map)));
     localStorage.removeItem(LEGACY_STORAGE_KEY);
   } catch {
     // Storage unavailable — files just open at the top next time.
@@ -82,7 +84,7 @@ export function saveScrollPosition(path: string, position: ScrollPosition) {
     if (map.size <= MAX_ENTRIES) break;
     map.delete(key);
   }
-  persist();
+  persist(map);
 }
 
 function isAtOrUnder(path: string, base: string): boolean {
@@ -99,7 +101,7 @@ export function repointScrollPositions(oldPath: string, newPath: string) {
     map.set(newPath + path.slice(oldPath.length), value);
     changed = true;
   }
-  if (changed) persist();
+  if (changed) persist(map);
 }
 
 /** A file or folder was deleted: forget what it (or anything in it) was at. */
@@ -112,5 +114,5 @@ export function forgetScrollPositions(deletedPath: string) {
       changed = true;
     }
   }
-  if (changed) persist();
+  if (changed) persist(map);
 }

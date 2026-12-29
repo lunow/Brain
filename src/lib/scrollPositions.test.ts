@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { forgetScrollPositions, loadScrollPosition, repointScrollPositions, saveScrollPosition } from "./scrollPositions";
 
 describe("scrollPositions", () => {
@@ -19,5 +19,26 @@ describe("scrollPositions", () => {
     expect(loadScrollPosition("/ws/notesX/c.md")).toEqual({ pos: 2, offset: 0 });
     forgetScrollPositions("/ws/archive");
     expect(loadScrollPosition("/ws/archive/b.md")).toBeNull();
+  });
+});
+
+describe("with localStorage, as in the app", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("writes every change to it", () => {
+    const stored = new Map<string, string>();
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => stored.get(key) ?? null,
+      setItem: (key: string, value: string) => void stored.set(key, value),
+      removeItem: (key: string) => void stored.delete(key),
+    });
+    saveScrollPosition("/ws/a.md", { pos: 120, offset: -4 });
+    saveScrollPosition("/ws/b.md", { pos: 7, offset: 0 });
+    expect(loadScrollPosition("/ws/a.md")).toEqual({ pos: 120, offset: -4 });
+    repointScrollPositions("/ws/a.md", "/ws/c.md");
+    expect(loadScrollPosition("/ws/a.md")).toBeNull();
+    expect(loadScrollPosition("/ws/c.md")).toEqual({ pos: 120, offset: -4 });
+    forgetScrollPositions("/ws/b.md");
+    expect(loadScrollPosition("/ws/b.md")).toBeNull();
   });
 });
