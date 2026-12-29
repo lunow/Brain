@@ -1,4 +1,5 @@
-import { WidgetType } from "@codemirror/view";
+import { type EditorView, WidgetType } from "@codemirror/view";
+import { openSourceOnClick } from "./codeClick";
 
 export class CodeBlockWidget extends WidgetType {
   constructor(
@@ -12,9 +13,10 @@ export class CodeBlockWidget extends WidgetType {
     return other.code === this.code && other.lang === this.lang;
   }
 
-  toDOM() {
+  toDOM(view: EditorView) {
     const container = document.createElement("div");
     container.className = "cm-mkCodeBlockContainer";
+    openSourceOnClick(container, view, this.code);
 
     const fallback = document.createElement("pre");
     fallback.className = "cm-mkCodeBlockFallback";
@@ -26,6 +28,9 @@ export class CodeBlockWidget extends WidgetType {
       .then(({ highlightCodeToHtml }) => highlightCodeToHtml(this.code, this.lang || "text"))
       .then((html) => {
         container.innerHTML = html;
+        // Shiki makes the block focusable; a click would take the focus from
+        // the text, and typing would go nowhere.
+        container.querySelector("pre")?.removeAttribute("tabindex");
       })
       .catch(() => {
         // Keep the plain-text fallback already in the DOM.

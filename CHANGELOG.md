@@ -37,6 +37,10 @@ release is referred to as "Version N".
   and the line you're on when it becomes a list or a quote. Lists and quotes
   sit a little closer to the paragraph above them.
 - Spaces around `--` stay as you typed them.
+- A click in a code block or diagram opens its source where you clicked, and
+  `↓` goes into it instead of over it.
+- Typing ` ``` `, or `---` on the first line, adds the closing one right away,
+  so the text below no longer turns into code until you've typed it.
 - Enter on an empty list item ends the list, and what you type next is a
   paragraph of its own.
 - Tab and `⇧Tab` move list items in and out. In a table, Tab goes to the next

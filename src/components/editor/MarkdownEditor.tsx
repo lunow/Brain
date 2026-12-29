@@ -5,6 +5,7 @@ import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { GFM } from "@lezer/markdown";
 import { livePreviewField } from "./extensions/livePreview";
+import { fenceKeyBindings, fences } from "./extensions/fences";
 import { formatting, formattingKeyBindings } from "./extensions/formatting";
 import { leaveMarksBeforeEnter, skipHiddenMarks } from "./extensions/hiddenMarks";
 import { listKeyBindings } from "./extensions/lists";
@@ -92,6 +93,7 @@ export function MarkdownEditor({
         keymap.of([
           // In this order: a key's bindings run until one handles it.
           { key: "Enter", run: leaveMarksBeforeEnter, shift: leaveMarksBeforeEnter },
+          ...fenceKeyBindings,
           ...formattingKeyBindings,
           openLinkKeyBinding(() => filePath),
           ...expandSelectionKeyBindings,
@@ -109,6 +111,7 @@ export function MarkdownEditor({
         paragraphs,
         skipHiddenMarks,
         formatting,
+        fences,
         pathLinkClickHandler,
         mdLinkClickHandler(() => filePath),
         pasteLinkHandler,

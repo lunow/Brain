@@ -76,7 +76,7 @@ function firstItemsOfLists(state: EditorState, from: number, to: number): number
 
 /** Numbers the ordered lists in [from, to] through after items moved. A list
  *  keeps the number it starts at if it still starts with the same item. */
-function renumber(state: EditorState, from: number, to: number, keepStart: Set<number>): ChangeSpec[] {
+function renumber(state: EditorState, from: number, to: number, keepStart: Set<number>, moved: { from: number; to: number }): ChangeSpec[] {
   const changes: ChangeSpec[] = [];
   const tree = ensureSyntaxTree(state, to, 100);
   tree?.iterate({
@@ -86,8 +86,10 @@ function renumber(state: EditorState, from: number, to: number, keepStart: Set<n
       if (n.name !== "OrderedList") return;
       const items = n.node.getChildren("ListItem");
       const numbers = items.map((i) => /^\d+/.exec(state.sliceDoc(i.from, i.from + 10))![0]);
-      // "1. 1. 1." is numbered by whoever renders it.
-      if (numbers.length > 1 && numbers.every((x) => x === numbers[0])) return;
+      // "1. 1. 1." is numbered by whoever renders it. (Going by the items that
+      // were there: one that just moved in may repeat a number by chance.)
+      const settled = numbers.filter((_, i) => items[i].from < moved.from || items[i].from > moved.to);
+      if (settled.length > 1 && settled.every((x) => x === settled[0])) return;
       const start = keepStart.has(items[0].from) ? Number(numbers[0]) : 1;
       items.forEach((item, i) => {
         const number = String(start + i);
@@ -148,7 +150,12 @@ function moveItems(dir: 1 | -1): Command {
         .map((pos) => moved.mapPos(pos, 1)),
     );
     const after = state.update({ changes: moved }).state;
-    const numbers = after.changes(renumber(after, moved.mapPos(top.from, -1), moved.mapPos(top.to, 1), keepStart));
+    const numbers = after.changes(
+      renumber(after, moved.mapPos(top.from, -1), moved.mapPos(top.to, 1), keepStart, {
+        from: moved.mapPos(line.from, -1),
+        to: moved.mapPos(doc.line(end).to, 1),
+      }),
+    );
     const all = moved.compose(numbers);
     view.dispatch({
       changes: all,

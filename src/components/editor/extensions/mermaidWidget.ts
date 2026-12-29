@@ -1,4 +1,5 @@
-import { WidgetType } from "@codemirror/view";
+import { type EditorView, WidgetType } from "@codemirror/view";
+import { openSourceOnClick } from "./codeClick";
 import type { Mermaid } from "mermaid";
 
 // Mermaid computes its own SVG fill/stroke colors at render time (via
@@ -59,9 +60,10 @@ export class MermaidWidget extends WidgetType {
     return other.code === this.code;
   }
 
-  toDOM() {
+  toDOM(view: EditorView) {
     const container = document.createElement("div");
     container.className = "cm-mkMermaid";
+    openSourceOnClick(container, view, this.code);
 
     const id = `mermaid-diagram-${Date.now()}-${counter++}`;
     // Loaded with the first diagram, not at launch: Mermaid is large.

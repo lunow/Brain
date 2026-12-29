@@ -215,7 +215,8 @@ function attachCellEditing(
     if (e.key === "Enter") {
       e.preventDefault();
       cell.blur();
-    } else if (e.key === "Tab") {
+    } else if (e.key === "Tab" || e.keyCode === 9) {
+      // The key code too: WebKitGTK calls Shift+Tab "Unidentified".
       e.preventDefault();
       goOn(cell, e.shiftKey ? -1 : 1);
     } else if (e.key === "Escape") {

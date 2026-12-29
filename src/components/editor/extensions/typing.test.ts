@@ -5,6 +5,8 @@ import { EditorSelection, EditorState, type TransactionSpec } from "@codemirror/
 import type { EditorView } from "@codemirror/view";
 import { GFM } from "@lezer/markdown";
 import { describe, expect, it } from "vitest";
+import { fenceKeyBindings, fences } from "./fences";
+import { frontmatterExtension } from "./frontmatter";
 import { formatting, formattingKeyBindings, typeFormatted } from "./formatting";
 import { leaveMarksBeforeEnter, settleCaret, skipHiddenMarks } from "./hiddenMarks";
 import { hrefAt } from "./links";
@@ -16,6 +18,7 @@ import { collectPathLinkDecorations } from "./pathLink";
 /** The editor's bindings, in MarkdownEditor's order. */
 const BINDINGS = [
   { key: "Enter", run: leaveMarksBeforeEnter },
+  ...fenceKeyBindings,
   ...formattingKeyBindings,
   ...listKeyBindings,
   ...paragraphKeyBindings,
@@ -28,11 +31,12 @@ function stateOf(marked: string): EditorState {
     doc: marked.replace(/\|/g, ""),
     selection: head > anchor ? EditorSelection.range(anchor, head - 1) : EditorSelection.cursor(anchor),
     extensions: [
-      markdown({ base: markdownLanguage, extensions: [GFM], addKeymap: false }),
+      markdown({ base: markdownLanguage, extensions: [GFM, frontmatterExtension], addKeymap: false }),
       livePreviewField,
       paragraphs,
       skipHiddenMarks,
       formatting,
+      fences,
     ],
   });
   ensureSyntaxTree(state, state.doc.length, 5000);
@@ -185,6 +189,10 @@ describe("lists", () => {
     expect(write("1. a\n2. b|\n3. c", "Tab")).toBe("1. a\n   1. b|\n2. c");
     expect(write("1. a\n   1. b|\n2. c", "Shift-Tab")).toBe("1. a\n2. b|\n3. c");
   });
+  it("number an item that was the first of its sublist", () => {
+    expect(write("1. a\n   1. b|", "Shift-Tab")).toBe("1. a\n2. b|");
+    expect(write("1. a\n1. b\n   1. c|", "Shift-Tab")).toBe("1. a\n1. b\n1. c|");
+  });
   it("do nothing where there's no level to go to", () => {
     expect(write("- a|", "Tab")).toBe("- a|");
     expect(write("- a|", "Shift-Tab")).toBe("- a|");
@@ -274,5 +282,34 @@ describe("the text below the caret", () => {
   it("doesn't move the line when it becomes a list, a quote or a heading", () => {
     for (const start of ["x", "-", "- ", "1. ", "> ", "#", "## "]) expect(gaps(`a\n\n${start}|`)).toEqual(["2 Tight"]);
     expect(gaps("a\n\n# B|")).toEqual(["2 Loose"]);
+  });
+});
+
+describe("code blocks and frontmatter", () => {
+  it("get their closing fence with the opening one", () => {
+    expect(write("|\n\nbelow", "```")).toBe("```|\n```\n\nbelow");
+    expect(write("|", "```js", "Enter", "a")).toBe("```js\na|\n```");
+    expect(write("|\n\nbelow", "---")).toBe("---|\n---\n\nbelow");
+    expect(write("a\n\n|", "---")).toBe("a\n\n---|");
+    expect(write("|", "````")).toBe("````|\n````");
+  });
+  it("can be closed by hand", () => {
+    expect(write("|", "```", "Enter", "a", "Enter", "```")).toBe("```\na\n```|");
+    expect(write("|", "---", "Enter", "a: b", "Enter", "---")).toBe("---\na: b\n---|");
+  });
+  it("aren't closed twice when a fence is put back", () => {
+    expect(write("``|\na\n```", "`")).toBe("```|\na\n```");
+    expect(write("--|\na: b\n---", "-")).toBe("---|\na: b\n---");
+  });
+  it("aren't closed by a rule or a block further down", () => {
+    expect(write("|\n\nSome text.\n\n---", "---")).toBe("---|\n---\n\nSome text.\n\n---");
+    expect(write("|\n\n```js\na\n```", "```")).toBe("```|\n```\n\n```js\na\n```");
+  });
+  it("go away with Backspace while empty", () => {
+    expect(write("|\n\nbelow", "```", "Backspace")).toBe("``|\n\nbelow");
+    expect(write("```\na|\n```", "Backspace")).toBe("```\n|\n```");
+  });
+  it("are followed by a paragraph", () => {
+    expect(write("```\na\n```|", "Enter", "b")).toBe("```\na\n```\n\nb|");
   });
 });
