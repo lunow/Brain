@@ -19,7 +19,7 @@ function ancestor(node: SyntaxNode | null, name: string): SyntaxNode | null {
 }
 
 /** The innermost list item the line at `pos` belongs to. */
-function itemOfLine(state: EditorState, pos: number): SyntaxNode | null {
+export function itemOfLine(state: EditorState, pos: number): SyntaxNode | null {
   const line = state.doc.lineAt(pos);
   const indent = line.text.length - line.text.trimStart().length;
   return ancestor(syntaxTree(state).resolveInner(line.from + indent, 1), "ListItem");

@@ -36,6 +36,10 @@ release is referred to as "Version N".
 - The text below stays put when you start a new paragraph between two others,
   and the line you're on when it becomes a list or a quote. Lists and quotes
   sit a little closer to the paragraph above them.
+- `⌥↑` and `⌥↓` swap whole paragraphs, headings, tables and lists with the one
+  next to them, and list items with the item next to them.
+- Backspace at the start of a heading makes it a paragraph, and Enter there
+  moves it down. Backspace also joins a paragraph onto a heading or list.
 - Spaces around `--` stay as you typed them.
 - A click in a code block or diagram opens its source where you clicked, and
   `↓` goes into it instead of over it.

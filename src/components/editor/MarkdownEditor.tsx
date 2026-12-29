@@ -9,6 +9,7 @@ import { fenceKeyBindings, fences } from "./extensions/fences";
 import { formatting, formattingKeyBindings } from "./extensions/formatting";
 import { leaveMarksBeforeEnter, skipHiddenMarks } from "./extensions/hiddenMarks";
 import { listKeyBindings } from "./extensions/lists";
+import { moveKeyBindings } from "./extensions/moveBlocks";
 import { paragraphKeyBindings, paragraphs } from "./extensions/paragraphs";
 import { noOrphanPunctuation } from "./extensions/noOrphanPunctuation";
 import { expandSelectionExtension, expandSelectionKeyBindings } from "./extensions/expandSelection";
@@ -94,6 +95,7 @@ export function MarkdownEditor({
           // In this order: a key's bindings run until one handles it.
           { key: "Enter", run: leaveMarksBeforeEnter, shift: leaveMarksBeforeEnter },
           ...fenceKeyBindings,
+          ...moveKeyBindings,
           ...formattingKeyBindings,
           openLinkKeyBinding(() => filePath),
           ...expandSelectionKeyBindings,

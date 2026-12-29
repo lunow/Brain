@@ -17,7 +17,8 @@ import { insertNewlineAndIndent } from "@codemirror/commands";
  *                at the start of a paragraph with nothing above it, one more
  *                empty line
  *   Shift-Enter  new line inside the paragraph (a markdown hard break, "\\\n")
- *   Backspace    at a paragraph's start, joins it onto the previous one
+ *   Backspace    at a paragraph's start, joins it onto the previous one; at a
+ *                heading's, makes it a paragraph
  *   Delete       at a paragraph's end, pulls the next one up
  */
 
@@ -59,6 +60,15 @@ function blockOfLine(state: EditorState, lineNumber: number): string {
 }
 
 const isHeading = (block: string) => block.startsWith("ATXHeading");
+/** Where a heading's title starts, after "## "; null for a line that isn't a
+ *  heading or doesn't have a title yet. The marks hang in the margin, so to
+ *  the writer that's the start of the line. */
+function titleStart(state: EditorState, lineNumber: number): number | null {
+  const line = state.doc.line(lineNumber);
+  const marks = /^\s*#{1,6}[ \t]+(?=[^#\s])/.exec(line.text);
+  return marks && isHeading(blockOfLine(state, lineNumber)) ? line.from + marks[0].length : null;
+}
+
 const isProse = (block: string) => block === "Paragraph" || isHeading(block);
 
 /** Enter: start a new paragraph rather than a new source line. Anything that
@@ -89,6 +99,15 @@ const newParagraph: Command = (view) => {
         };
       }
       const aboveIsBlank = line.number === 1 || isBlankText(state.doc.line(line.number - 1).text);
+      const title = titleStart(state, line.number);
+      if (range.empty && title !== null && range.head <= title) {
+        // Before a title: the heading moves down whole, marks and all.
+        const insert = aboveIsBlank ? "\n" : "\n\n";
+        return {
+          changes: { from: line.from, insert },
+          range: EditorSelection.cursor(range.head + insert.length),
+        };
+      }
       if (range.empty && range.head === line.from && aboveIsBlank) {
         // At the start of a paragraph that already has its separator (or
         // the document's top) above it: push it down by one empty line,
@@ -130,6 +149,19 @@ const softLineBreak: Command = (view) => {
   return true;
 };
 
+/** Backspace before a heading's title makes it a paragraph. Deleting just the
+ *  space would leave "##Title", marks showing. The level can still be changed
+ *  by itself, with the caret in the marks. */
+const removeHeadingMarks: Command = (view) => {
+  const { state } = view;
+  const sel = state.selection.main;
+  if (state.readOnly || state.selection.ranges.length !== 1 || !sel.empty) return false;
+  const line = state.doc.lineAt(sel.head);
+  if (titleStart(state, line.number) !== sel.head) return false;
+  view.dispatch({ changes: { from: line.from, to: sel.head }, scrollIntoView: true, userEvent: "delete.backward" });
+  return true;
+};
+
 /** Backspace at the very start of a paragraph removes the whole separator,
  *  not just one of its two newlines (which would strand the caret on the
  *  collapsed blank line). Also what undoes an Enter that made an empty
@@ -145,12 +177,17 @@ const joinWithPrevious: Command = (view) => {
   const before = state.doc.line(line.number - 2);
   if (isBlankText(before.text)) return false;
 
-  // An empty line below a list is where Enter on an empty item leaves the
-  // caret (lists.ts): Backspace goes back to the end of the last item.
-  const joinable = isBlankText(line.text)
-    ? isProse(blockOfLine(state, before.number)) || /List$/.test(blockOfLine(state, before.number))
-    : blockOfLine(state, line.number) === "Paragraph" && blockOfLine(state, before.number) === "Paragraph";
-  if (!joinable) return false;
+  const above = blockOfLine(state, before.number);
+  const empty = isBlankText(line.text);
+  if (!empty && blockOfLine(state, line.number) !== "Paragraph") return false;
+  if (above === "HorizontalRule") {
+    // Nothing in a rule to join onto: it's what gets deleted.
+    view.dispatch({ changes: { from: before.from, to: line.from }, scrollIntoView: true, userEvent: "delete.backward" });
+    return true;
+  }
+  // Text can't be joined onto a table or code, and right below a table it
+  // would become a row of it.
+  if (above === "Table" || (!empty && !JOINABLE.test(above))) return true;
 
   view.dispatch({
     changes: { from: before.to, to: line.from },
@@ -160,6 +197,9 @@ const joinWithPrevious: Command = (view) => {
   });
   return true;
 };
+
+/** Blocks that end in text a paragraph can go on from. */
+const JOINABLE = /^(Paragraph|ATXHeading\d|BulletList|OrderedList|Blockquote)$/;
 
 /** Delete at the end of a paragraph: the mirror of joinWithPrevious. */
 const joinWithNext: Command = (view) => {
@@ -172,10 +212,12 @@ const joinWithNext: Command = (view) => {
   if (!isSeparatorBlank(state, line.number + 1)) return false;
   const after = state.doc.line(line.number + 2);
   if (isBlankText(after.text)) return false;
-  if (blockOfLine(state, line.number) !== "Paragraph" || blockOfLine(state, after.number) !== "Paragraph") return false;
+  if (!JOINABLE.test(blockOfLine(state, line.number))) return false;
+  const title = titleStart(state, after.number);
+  if (title === null && blockOfLine(state, after.number) !== "Paragraph") return false;
 
   view.dispatch({
-    changes: { from: line.to, to: after.from },
+    changes: { from: line.to, to: title ?? after.from },
     scrollIntoView: true,
     userEvent: "delete.forward",
   });
@@ -232,7 +274,7 @@ const removeHardBreakForward: Command = (view) => {
 export const paragraphKeyBindings: KeyBinding[] = [
   { key: "Enter", run: newParagraph },
   { key: "Shift-Enter", run: softLineBreak },
-  { key: "Backspace", run: (view) => removeHardBreakBackward(view) || joinWithPrevious(view) },
+  { key: "Backspace", run: (view) => removeHardBreakBackward(view) || removeHeadingMarks(view) || joinWithPrevious(view) },
   { key: "Delete", run: (view) => removeHardBreakForward(view) || joinWithNext(view) },
 ];
 

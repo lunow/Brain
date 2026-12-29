@@ -12,6 +12,7 @@ import { leaveMarksBeforeEnter, settleCaret, skipHiddenMarks } from "./hiddenMar
 import { hrefAt } from "./links";
 import { listKeyBindings } from "./lists";
 import { livePreviewField } from "./livePreview";
+import { moveKeyBindings } from "./moveBlocks";
 import { paragraphKeyBindings, paragraphs } from "./paragraphs";
 import { collectPathLinkDecorations } from "./pathLink";
 
@@ -19,6 +20,7 @@ import { collectPathLinkDecorations } from "./pathLink";
 const BINDINGS = [
   { key: "Enter", run: leaveMarksBeforeEnter },
   ...fenceKeyBindings,
+  ...moveKeyBindings,
   ...formattingKeyBindings,
   ...listKeyBindings,
   ...paragraphKeyBindings,
@@ -311,5 +313,69 @@ describe("code blocks and frontmatter", () => {
   });
   it("are followed by a paragraph", () => {
     expect(write("```\na\n```|", "Enter", "b")).toBe("```\na\n```\n\nb|");
+  });
+});
+
+describe("Alt-Up and Alt-Down", () => {
+  it("swap whole blocks and keep the caret in its text", () => {
+    expect(write("one\n\ntw|o\n\nthree", "Alt-ArrowUp")).toBe("tw|o\n\none\n\nthree");
+    expect(write("one\n\ntw|o\n\nthree", "Alt-ArrowDown")).toBe("one\n\nthree\n\ntw|o");
+    expect(write("|one\n\ntwo", "Alt-ArrowDown")).toBe("two\n\n|one");
+    expect(write("one\n\ntwo|", "Alt-ArrowUp")).toBe("two|\n\none");
+    expect(write("one\n\ntwo|", "Alt-ArrowUp", "Alt-ArrowDown")).toBe("one\n\ntwo|");
+  });
+  it("move everything selected", () => {
+    expect(write("a\n\n|b\n\nc|\n\nd", "Alt-ArrowUp")).toBe("|b\n\nc|\n\na\n\nd");
+    expect(write("a\n\n|b\n\nc|\n\nd", "Alt-ArrowDown")).toBe("a\n\nd\n\n|b\n\nc|");
+  });
+  it("pass a list or code in one step, and never glue blocks together", () => {
+    expect(write("- a\n- b\n\nte|xt", "Alt-ArrowUp")).toBe("te|xt\n\n- a\n- b");
+    expect(write("# T\nte|xt", "Alt-ArrowUp")).toBe("te|xt\n\n# T");
+    expect(write("```\na\n\nb\n```\n\nte|xt", "Alt-ArrowUp")).toBe("te|xt\n\n```\na\n\nb\n```");
+  });
+  it("keep empty lines where they are", () => {
+    expect(write("a\n\n\n\nb|", "Alt-ArrowUp")).toBe("b|\n\n\n\na");
+  });
+  it("move a list item with what's in it", () => {
+    expect(write("- a\n- b|\n  - c\n- d", "Alt-ArrowUp")).toBe("- b|\n  - c\n- a\n- d");
+    expect(write("- a\n- b|\n  - c\n- d", "Alt-ArrowDown")).toBe("- a\n- d\n- b|\n  - c");
+    expect(write("- a|\n- b", "Alt-ArrowUp")).toBe("- a|\n- b");
+  });
+  it("keep numbers in order", () => {
+    expect(write("1. a\n2. b|\n3. c", "Alt-ArrowUp")).toBe("1. b|\n2. a\n3. c");
+    expect(write("9. a\n   - x\n10. b|", "Alt-ArrowUp")).toBe("9. b|\n10. a\n    - x");
+  });
+  it("move lines of code within their block", () => {
+    expect(write("```\na\nb|\n```", "Alt-ArrowUp")).toBe("```\nb|\na\n```");
+    expect(write("```\na|\nb\n```", "Alt-ArrowUp")).toBe("```\na|\nb\n```");
+  });
+  it("leave frontmatter at the top", () => {
+    expect(write("---\na: b\n---\n\ntext|", "Alt-ArrowUp")).toBe("---\na: b\n---\n\ntext|");
+  });
+});
+
+describe("the start of a heading", () => {
+  it("Backspace makes it a paragraph, then joins it", () => {
+    expect(write("a\n\n## |Title", "Backspace")).toBe("a\n\n|Title");
+    expect(write("a\n\n## |Title", "Backspace", "Backspace")).toBe("a|Title");
+  });
+  it("Backspace still takes marks one by one before there's a title", () => {
+    expect(write("## |", "Backspace")).toBe("##|");
+  });
+  it("Enter moves the heading down", () => {
+    expect(write("a\n\n# |Title", "Enter")).toBe("a\n\n\n# |Title");
+    expect(write("# Ti|tle", "Enter")).toBe("# Ti\n\n|tle");
+  });
+});
+
+describe("joining onto other blocks", () => {
+  it("goes on from headings, lists and quotes", () => {
+    expect(write("# T\n\n|x", "Backspace")).toBe("# T|x");
+    expect(write("- a\n\n|x", "Backspace")).toBe("- a|x");
+    expect(write("a|\n\n# T", "Delete")).toBe("a|T");
+  });
+  it("removes a rule, and leaves tables and code alone", () => {
+    expect(write("a\n\n---\n\n|x", "Backspace")).toBe("a\n\n|x");
+    expect(write("```\na\n```\n\n|x", "Backspace")).toBe("```\na\n```\n\n|x");
   });
 });
