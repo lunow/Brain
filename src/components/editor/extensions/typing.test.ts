@@ -165,7 +165,7 @@ describe("Enter at the edge of formatting", () => {
     expect(write("**a|**", "Enter")).toBe("**a**\n\n|");
     expect(write("[a|](https://e.com)", "Enter")).toBe("[a](https://e.com)\n\n|");
     expect(write("[a](https://e.com|)", "Enter")).toBe("[a](https://e.com)\n\n|");
-    expect(write("a\n\n**|b**", "Enter")).toBe("a\n\n\n|**b**");
+    expect(write("a\n\n**|b**", "Enter")).toBe("a\n\n\n\n|**b**");
   });
 });
 
@@ -278,8 +278,8 @@ describe("the text below the caret", () => {
     expect(gaps("|\n\nb")).toEqual(["2 Tight"]);
     expect(gaps("x|\n\nb")).toEqual(["2 Tight"]);
   });
-  it("leaves lines alone the caret isn't on", () => {
-    expect(gaps("a|\n\n\n\nb")).toEqual(["2 Tight"]);
+  it("doesn't move with the caret", () => {
+    for (const doc of ["a|\n\n\n\nb", "a\n\n|\n\nb", "a\n\n\n\n|b"]) expect(gaps(doc)).toEqual(["2 Tight", "4 Tight"]);
   });
   it("doesn't move the line when it becomes a list, a quote or a heading", () => {
     for (const start of ["x", "-", "- ", "1. ", "> ", "#", "## "]) expect(gaps(`a\n\n${start}|`)).toEqual(["2 Tight"]);
@@ -363,7 +363,7 @@ describe("the start of a heading", () => {
     expect(write("## |", "Backspace")).toBe("##|");
   });
   it("Enter moves the heading down", () => {
-    expect(write("a\n\n# |Title", "Enter")).toBe("a\n\n\n# |Title");
+    expect(write("a\n\n# |Title", "Enter")).toBe("a\n\n\n\n# |Title");
     expect(write("# Ti|tle", "Enter")).toBe("# Ti\n\n|tle");
   });
 });

@@ -172,7 +172,8 @@ function gapIsTight(state: EditorState, line: number): boolean {
  * Every further blank line is an empty line the writer put there on purpose
  * — Enter on an empty line adds one — and is shown as a real, full-height
  * line the caret can sit on. So are blank lines at the very top of the
- * document, which separate nothing. When the caret sits on the separator
+ * document, which separate nothing. Where text follows such empty lines, the
+ * last blank line is the gap between the two (isCollapsedSeparator). When the caret sits on the separator
  * itself (an empty line just opened under text), it stays a full line so
  * there is somewhere to see the caret, and the line after it takes over as
  * the separator. Only blank lines between top-level blocks are touched; a
@@ -232,17 +233,15 @@ function collectBlankLineDecorations(state: EditorState, from: number, to: numbe
   };
 
   for (const run of collectBlankLineRuns(state, from, to)) {
-    // Enter between two paragraphs: the caret's empty line, one more blank
-    // line, then text. The first letter makes that blank line a separator,
-    // so it's drawn as one already; the text below would jump up otherwise.
-    const last = run.to;
-    const opened = last > run.from && last < state.doc.lines && hasCaret(last - 1);
-    if (opened && last - 1 !== run.from) gap(last, run.leadsOn);
-    if (opened && run.from === 1 && last === 2) gap(last, run.leadsOn);
+    // The gap above the text below, once there's an empty line to keep apart
+    // from it. Wherever the caret is: the text would move along with it.
+    const length = run.to - run.from + 1;
+    const closed = run.to < state.doc.lines && length >= (run.from === 1 ? 2 : 3);
+    if (closed) gap(run.to, run.leadsOn);
     // Blank lines at the top of the document separate nothing.
     if (run.from === 1) continue;
     const separator = hasCaret(run.from) ? run.from + 1 : run.from;
-    if (separator > run.to) continue;
+    if (separator > run.to || (closed && separator === run.to)) continue;
     // Anything after the separator in the run — the caret's empty line or
     // empty lines kept on purpose — is a paragraph to come, so the gap above
     // it is the tight one; sizing it by what follows the whole run would

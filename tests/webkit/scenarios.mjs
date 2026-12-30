@@ -54,6 +54,50 @@ for (const shift of ["", "Shift+"]) {
   });
 }
 
+for (const gap of [2, 3, 4, 5]) {
+  scenario(`the text stays put while the caret passes ${gap - 1} blank lines`, async (e) => {
+    const doc = `# ent${"\n".repeat(gap)}Es ist dunkel.\n\nAlles in Ordnung?`;
+    const tops = () => e.evaluate(`[...document.querySelectorAll(".cm-line")].map((l) => Math.round(l.getBoundingClientRect().top))`);
+    const lineNumber = () => e.evaluate("view().state.doc.lineAt(view().state.selection.main.head).number");
+    await e.open(doc.replace("ent", "en|t"));
+    const before = await tops();
+    const passed = { ArrowDown: [], ArrowUp: [] };
+    for (const key of ["ArrowDown", "ArrowUp"]) {
+      const goal = key === "ArrowDown" ? gap + 1 : 1;
+      while ((await lineNumber()) !== goal) {
+        await e.press(key);
+        await e.sleep(40);
+        eq(await tops(), before);
+        passed[key].push(await lineNumber());
+        assert.ok(passed[key].length < 9, "never arrived");
+      }
+    }
+    // The same stops on the way back.
+    eq(passed.ArrowUp.slice(0, -1).reverse(), passed.ArrowDown.slice(0, -1));
+  });
+}
+
+scenario("Enter between texts always moves them by a visible line, Backspace takes it back", async (e) => {
+  for (const doc of ["One.|\n\nTwo.", "One.|\n\n\nTwo.", "One.|\n\n\n\nTwo.", "One.\n\n|\n\nTwo.", "One.\n\n|\nTwo.", "One.\n\n|Two.", "|Two."]) {
+    await e.open(doc);
+    let top = await e.topOf("Two");
+    for (let i = 0; i < 3; i++) {
+      await e.press("Enter");
+      await e.sleep(40);
+      const now = await e.topOf("Two");
+      assert.ok(now - top >= 28 && now - top <= 44, `${JSON.stringify(doc)}: Enter ${i + 1} moved it by ${now - top}`);
+      top = now;
+    }
+    for (let i = 0; i < 3; i++) {
+      await e.press("Backspace");
+      await e.sleep(40);
+      const now = await e.topOf("Two");
+      assert.ok(top - now >= 28 && top - now <= 44, `${JSON.stringify(doc)}: Backspace ${i + 1} moved it by ${top - now}`);
+      top = now;
+    }
+  }
+});
+
 scenario("Shift+Right and Shift+Left cross the gap in one step", async (e) => {
   await e.open("ab|\n\ncd");
   await e.press("Shift+ArrowRight");

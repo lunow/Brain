@@ -44,14 +44,21 @@ describe("Enter", () => {
     expect(press("Enter", "one\n\n\n|")).toEqual({ doc: "one\n\n\n\n", caret: 7 });
   });
   it("adds empty lines between paragraphs", () => {
-    expect(press("Enter", "one\n\n|\ntwo")).toEqual({ doc: "one\n\n\n\ntwo", caret: 6 });
+    expect(press("Enter", "one\n\n|\n\ntwo")).toEqual({ doc: "one\n\n\n\n\ntwo", caret: 6 });
+    // No blank line yet between the caret's and the text: it gets one.
+    expect(press("Enter", "one\n\n|\ntwo")).toEqual({ doc: "one\n\n\n\n\ntwo", caret: 6 });
+  });
+  it("adds only one line where there are empty ones below", () => {
+    expect(press("Enter", "one|\n\n\n\ntwo")).toEqual({ doc: "one\n\n\n\n\ntwo", caret: 5 });
+    expect(press("Enter", "one|\n\ntwo")).toEqual({ doc: "one\n\n\n\ntwo", caret: 5 });
   });
   it("adds empty lines at the very beginning", () => {
-    expect(press("Enter", "|one")).toEqual({ doc: "\none", caret: 1 });
-    expect(press("Enter", "|\none")).toEqual({ doc: "\n\none", caret: 1 });
+    expect(press("Enter", "|one")).toEqual({ doc: "\n\none", caret: 2 });
+    expect(press("Enter", "|\none")).toEqual({ doc: "\n\n\none", caret: 1 });
   });
   it("pushes a paragraph down by one line from its start", () => {
-    expect(press("Enter", "one\n\n|two")).toEqual({ doc: "one\n\n\ntwo", caret: 6 });
+    expect(press("Enter", "one\n\n|two")).toEqual({ doc: "one\n\n\n\ntwo", caret: 7 });
+    expect(press("Enter", "one\n\n\n\n|two")).toEqual({ doc: "one\n\n\n\n\ntwo", caret: 8 });
   });
   it("leaves lists to the default handler", () => {
     expect(press("Enter", "- item|")).toBeNull();
@@ -74,6 +81,23 @@ describe("Backspace / Delete", () => {
   it("undoes Enter on an empty paragraph", () => {
     expect(press("Backspace", "one\n\n|")).toEqual({ doc: "one", caret: 3 });
   });
+  it("undoes Enter between paragraphs", () => {
+    for (const doc of ["one|\n\ntwo", "one|\n\n\n\ntwo", "one|\n\n\n\n\ntwo", "one|"]) {
+      const after = press("Enter", doc)!;
+      const back = press("Backspace", after.doc.slice(0, after.caret) + "|" + after.doc.slice(after.caret))!;
+      expect(back).toEqual({ doc: doc.replace("|", ""), caret: 3 });
+    }
+  });
+  it("never leaves the text below glued to the text above", () => {
+    expect(press("Backspace", "one\n\n|\ntwo")).toEqual({ doc: "one\n\ntwo", caret: 3 });
+  });
+  it("takes a single empty line away in one go", () => {
+    expect(press("Backspace", "one\n\n\n\n|two")).toEqual({ doc: "one\n\ntwo", caret: 5 });
+    expect(press("Delete", "one|\n\n\n\ntwo")).toEqual({ doc: "one\n\ntwo", caret: 3 });
+    expect(press("Delete", "one\n\n|\n\ntwo")).toEqual({ doc: "one\n\ntwo", caret: 5 });
+    expect(press("Delete", "one\n\n\n|\n\ntwo")).toEqual({ doc: "one\n\n\n\ntwo", caret: 7 });
+    expect(press("Backspace", "\n\n|two")).toEqual({ doc: "two", caret: 0 });
+  });
   it("is the default elsewhere", () => {
     expect(press("Backspace", "on|e")).toBeNull();
   });
@@ -95,6 +119,10 @@ describe("skipSeparator", () => {
     expect(skipSeparator(stateOf("a\n\n\nb"), 2, 1)).toBe(3);
     expect(skipSeparator(stateOf("a\n\n\nb"), 3, 2)).toBeNull();
     expect(skipSeparator(stateOf("\n\na"), 0, 1)).toBeNull();
+  });
+  it("skips the gap below empty lines, whichever way", () => {
+    expect(skipSeparator(stateOf("a\n\n\n\nb"), 4, 3)).toBe(5);
+    expect(skipSeparator(stateOf("a\n\n\n\nb"), 4, 5)).toBe(3);
   });
   it("ignores ordinary lines", () => {
     expect(skipSeparator(stateOf(doc), 1, 0)).toBeNull();

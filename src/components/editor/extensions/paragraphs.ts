@@ -11,8 +11,8 @@ import { insertNewlineAndIndent } from "@codemirror/commands";
  * never presents the separating blank line as a line: livePreview.ts
  * collapses it into a bit of vertical space, and the pieces here keep the
  * caret and the keyboard from ever treating it as something to land on.
- * Any blank line beyond that one is an empty line kept on purpose, shown
- * and navigable like any other.
+ * An empty line kept on purpose is a blank line beyond that, with a gap on
+ * either side (see isCollapsedSeparator), shown and navigable like any other.
  *
  *   Enter        new paragraph  (inserts the "\n\n"); on an empty line, or
  *                at the start of a paragraph with nothing above it, one more
@@ -42,15 +42,38 @@ export function isSeparatorBlank(state: EditorState, lineNumber: number): boolea
   return isBlankText(line.text) && topLevelBlockAt(state, line.from) === "Document";
 }
 
-/** The one blank line livePreview.ts collapses into a paragraph gap: the
- *  first of a run between blocks, directly under text. The rest of the run,
- *  and blank lines at the top of the document, are real empty lines. */
+/** The blank lines livePreview.ts collapses into paragraph gaps, out of a run
+ *  of them between two blocks: the first, directly under text, and of three
+ *  or more also the last, directly above text. Those between are real empty
+ *  lines, each with a gap's worth of source around it, so text typed on one
+ *  is a paragraph right away and moves nothing. The top of the document has
+ *  no text above, so no first gap there. Never depends on the caret: the
+ *  text would move as the caret does. */
 export function isCollapsedSeparator(state: EditorState, lineNumber: number): boolean {
-  return (
-    lineNumber > 1 &&
-    !isBlankText(state.doc.line(lineNumber - 1).text) &&
-    isSeparatorBlank(state, lineNumber)
-  );
+  const blank = (n: number) => isBlankText(state.doc.line(n).text);
+  if (lineNumber < 2 || !isSeparatorBlank(state, lineNumber)) return false;
+  if (!blank(lineNumber - 1)) return true;
+  return lineNumber < state.doc.lines && !blank(lineNumber + 1) && (lineNumber === 2 || blank(lineNumber - 2));
+}
+
+/** The run of blank lines around `lineNumber`, a blank one. */
+interface BlankRun {
+  from: number;
+  to: number;
+  /** Whether text follows, rather than the document's end. */
+  textBelow: boolean;
+  /** It ends in a gap above that text (see isCollapsedSeparator). */
+  closed: boolean;
+}
+
+function blankRunAt(state: EditorState, lineNumber: number): BlankRun {
+  const { doc } = state;
+  let from = lineNumber;
+  let to = lineNumber;
+  while (from > 1 && isBlankText(doc.line(from - 1).text)) from--;
+  while (to < doc.lines && isBlankText(doc.line(to + 1).text)) to++;
+  const textBelow = to < doc.lines;
+  return { from, to, textBelow, closed: textBelow && to - from + 1 >= (from === 1 ? 2 : 3) };
 }
 
 /** Block type of a non-empty line, probed at its first visible character. */
@@ -93,30 +116,41 @@ const newParagraph: Command = (view) => {
       const line = state.doc.lineAt(range.head);
       if (isBlankText(line.text)) {
         // Already on an empty line: directly under text this completes the
-        // separator, anywhere else it adds one more empty line.
+        // separator, anywhere else it adds one more empty line. Text further
+        // down keeps, or gets, its gap below the caret's new line.
+        const run = blankRunAt(state, line.number);
+        const missing = run.textBelow ? line.number + 2 - run.to : 1;
         return {
-          changes: { from: line.from, insert: "\n" },
+          changes: { from: line.from, insert: "\n".repeat(Math.max(1, missing)) },
           range: EditorSelection.cursor(line.from + 1),
         };
       }
       const aboveIsBlank = line.number === 1 || isBlankText(state.doc.line(line.number - 1).text);
+      // One more empty line above: its own source line, and the first time
+      // also the one for the gap below it.
+      const pushDown = line.number > 1 && aboveIsBlank && blankRunAt(state, line.number - 1).closed ? "\n" : "\n\n";
       const title = titleStart(state, line.number);
       if (range.empty && title !== null && range.head <= title) {
         // Before a title: the heading moves down whole, marks and all.
-        const insert = aboveIsBlank ? "\n" : "\n\n";
         return {
-          changes: { from: line.from, insert },
-          range: EditorSelection.cursor(range.head + insert.length),
+          changes: { from: line.from, insert: pushDown },
+          range: EditorSelection.cursor(range.head + pushDown.length),
         };
       }
       if (range.empty && range.head === line.from && aboveIsBlank) {
         // At the start of a paragraph that already has its separator (or
-        // the document's top) above it: push it down by one empty line,
-        // rather than a separator's worth that would show as two.
+        // the document's top) above it: push it down by one empty line.
         return {
-          changes: { from: line.from, insert: "\n" },
-          range: EditorSelection.cursor(line.from + 1),
+          changes: { from: line.from, insert: pushDown },
+          range: EditorSelection.cursor(line.from + pushDown.length),
         };
+      }
+      if (range.empty && range.head === line.to && line.number + 1 < state.doc.lines) {
+        // Empty lines already below: a new one ahead of them, no second gap.
+        const run = isBlankText(state.doc.line(line.number + 1).text) ? blankRunAt(state, line.number + 1) : null;
+        if (run && (run.closed || (!run.textBelow && run.to > run.from))) {
+          return { changes: { from: line.to, insert: "\n" }, range: EditorSelection.cursor(line.to + 2) };
+        }
       }
       return {
         changes: { from: range.from, to: range.to, insert: "\n\n" },
@@ -180,6 +214,22 @@ const joinWithPrevious: Command = (view) => {
 
   const above = blockOfLine(state, before.number);
   const empty = isBlankText(line.text);
+  if (empty) {
+    // What Enter put here, and no more: lines below stay, and so does the
+    // blank line that keeps text below apart.
+    const run = blankRunAt(state, line.number);
+    const below = run.to - line.number;
+    const both = below === (run.textBelow ? 1 : 0);
+    if (!both) {
+      view.dispatch({
+        changes: { from: before.to, to: before.to + 1 },
+        selection: EditorSelection.cursor(before.to),
+        scrollIntoView: true,
+        userEvent: "delete.backward",
+      });
+      return true;
+    }
+  }
   if (!empty && blockOfLine(state, line.number) !== "Paragraph") return false;
   if (above === "HorizontalRule") {
     // Nothing in a rule to join onto: it's what gets deleted.
@@ -272,27 +322,45 @@ const removeHardBreakForward: Command = (view) => {
   return true;
 };
 
+/** Backspace and Delete next to a single empty line between two texts take
+ *  it away with its gap. Its two source lines one by one would make the first
+ *  key only nudge the text. */
+function removeEmptyLine(forward: boolean): Command {
+  return (view) => {
+    const { state } = view;
+    const { doc } = state;
+    const sel = state.selection.main;
+    if (state.readOnly || state.selection.ranges.length !== 1 || !sel.empty) return false;
+    const line = doc.lineAt(sel.head);
+    const onEmpty = isBlankText(line.text);
+    if (onEmpty && !forward) return false;
+    if (!onEmpty && sel.head !== (forward ? line.to : line.from)) return false;
+    const next = onEmpty ? line.number : line.number + (forward ? 1 : -1);
+    if (next < 1 || next > doc.lines || !isSeparatorBlank(state, next)) return false;
+    const run = blankRunAt(state, next);
+    if (!run.closed) return false;
+    // On an empty line: only the last, where Delete reaches the text below.
+    if (onEmpty && line.number !== run.to - 1) return false;
+    const single = run.to - run.from + 1 === (run.from === 1 ? 2 : 3);
+    if (!single && !onEmpty) return false;
+    const end = doc.line(run.to + 1).from;
+    const changes = state.changes({ from: end - (single ? 2 : 1), to: end });
+    view.dispatch({
+      changes,
+      selection: EditorSelection.cursor(onEmpty ? changes.mapPos(end) : changes.mapPos(sel.head, forward ? -1 : 1)),
+      scrollIntoView: true,
+      userEvent: forward ? "delete.forward" : "delete.backward",
+    });
+    return true;
+  };
+}
+
 export const paragraphKeyBindings: KeyBinding[] = [
   { key: "Enter", run: newParagraph },
   { key: "Shift-Enter", run: softLineBreak },
-  { key: "Backspace", run: (view) => removeHardBreakBackward(view) || removeHeadingMarks(view) || joinWithPrevious(view) },
-  { key: "Delete", run: (view) => removeHardBreakForward(view) || joinWithNext(view) },
+  { key: "Backspace", run: (view) => removeHardBreakBackward(view) || removeHeadingMarks(view) || removeEmptyLine(false)(view) || joinWithPrevious(view) },
+  { key: "Delete", run: (view) => removeHardBreakForward(view) || removeEmptyLine(true)(view) || joinWithNext(view) },
 ];
-
-/** The blank line under the caret's own empty line, with text right after it:
- *  drawn as the gap it's about to become (livePreview.ts). */
-function isGapBelowCaret(state: EditorState, lineNumber: number, previousHead: number): boolean {
-  const from = state.doc.lineAt(previousHead).number;
-  return (
-    from === lineNumber - 1 &&
-    from > 2 &&
-    lineNumber < state.doc.lines &&
-    isBlankText(state.doc.line(from).text) &&
-    isBlankText(state.doc.line(from - 1).text) &&
-    !isBlankText(state.doc.line(lineNumber + 1).text) &&
-    isSeparatorBlank(state, lineNumber)
-  );
-}
 
 /**
  * Where a navigation-only selection change should put a caret that landed on
@@ -302,7 +370,7 @@ function isGapBelowCaret(state: EditorState, lineNumber: number, previousHead: n
  */
 export function skipSeparator(state: EditorState, head: number, previousHead: number): number | null {
   const line = state.doc.lineAt(head);
-  if (!isCollapsedSeparator(state, line.number) && !isGapBelowCaret(state, line.number, previousHead)) return null;
+  if (!isCollapsedSeparator(state, line.number)) return null;
 
   const forward = head > previousHead;
   const scan = (step: 1 | -1): number | null => {

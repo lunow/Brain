@@ -39,12 +39,15 @@ describe("blank-line decorations", () => {
     expect(blankLines(empty)).toEqual(blankLines(typed));
   });
 
-  it("shows every blank line after the separator as a real empty line", () => {
-    expect(blankLines(stateOf("Hello\n\n\n\n# Next", 0))).toEqual(["2:cm-mkBlank cm-mkGapTight"]);
+  it("shows the blank lines between the gaps as real empty lines, wherever the caret is", () => {
+    const gaps = ["2:cm-mkBlank cm-mkGapTight", "5:cm-mkBlank cm-mkGapTight"];
+    for (const caret of [0, 7, 8, 10]) expect(blankLines(stateOf("Hello\n\n\n\n\nNext", caret))).toEqual(gaps);
+    expect(blankLines(stateOf("Hello\n\n\nNext", 0))).toEqual(["2:cm-mkBlank cm-mkGapTight"]);
   });
 
   it("shows blank lines at the top of the document", () => {
-    expect(blankLines(stateOf("\n\nHello", 7))).toEqual([]);
+    expect(blankLines(stateOf("\nHello", 6))).toEqual([]);
+    expect(blankLines(stateOf("\n\nHello", 7))).toEqual(["2:cm-mkBlank cm-mkGapTight"]);
   });
 
   it("closes off with a loose gap when nothing but a heading follows", () => {

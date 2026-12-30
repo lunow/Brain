@@ -44,6 +44,9 @@ release is referred to as "Version N".
   click, and a quote has one bar along its whole length.
 - A code block keeps its look while you edit it, and the code doesn't move when
   it opens.
+- The text no longer jumps as the cursor passes empty lines, and `↑` and `↓`
+  stop at the same ones. Enter, Backspace and Delete add or remove one visible
+  line at a time there.
 - Selecting several paragraphs no longer paints a bar between them.
 - `⇧↑`, `⇧↓`, `⇧←` and `⇧→` step over the gap between paragraphs instead of
   stopping in it, and `↑` stays in the same column.
