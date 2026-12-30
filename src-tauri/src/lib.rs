@@ -65,6 +65,12 @@ pub fn run() {
         .manage(WatcherRegistry::default())
         .manage(windows::RecentWindow::default())
         .setup(|app| {
+            // The editor draws its own, steady cursor (caret.ts). This is for
+            // every other field, table cells included: only for this app.
+            #[cfg(target_os = "linux")]
+            if let Some(settings) = gtk::Settings::default() {
+                gtk::prelude::GtkSettingsExt::set_gtk_cursor_blink(&settings, false);
+            }
             let app_handle = app.handle().clone();
             // Started before the watchers, which tell it about changed files.
             let stash_dir = app.path().app_data_dir()?.join("unsaved");

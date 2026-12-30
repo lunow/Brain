@@ -17,8 +17,8 @@ release is referred to as "Version N".
 - A new folder goes straight into renaming, as a new file does.
 - `⌘K` searches every workspace while the Workspaces column is shown, and
   only the open workspace's files while it's hidden.
-- `⌃⌥↑` selects the part of the sentence between commas first, then the whole
-  sentence, then the paragraph. It does the same inside quotes.
+- `⌃⌥↑` selects the word first, then the part of the sentence between commas,
+  then the whole sentence, then the paragraph. It does the same inside quotes.
 - `⌃⌥↑` inside a quote of several sentences selects the sentence first, then
   the whole quote, then the sentence around it, then the paragraph.
 
@@ -46,6 +46,9 @@ release is referred to as "Version N".
   click, and a quote has one bar along its whole length.
 - A code block keeps its look while you edit it, and the code doesn't move when
   it opens.
+- The cursor no longer blinks, has a softer color, and is the same height next
+  to quotes. On Linux an old one sometimes stayed behind when you deleted the
+  only letter on a line.
 - The text no longer jumps as the cursor passes empty lines, and `↑` and `↓`
   stop at the same ones. Enter, Backspace and Delete add or remove one visible
   line at a time there.

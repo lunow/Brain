@@ -24,14 +24,15 @@ const selected = (v: View) => v.state.sliceDoc(v.state.selection.main.from, v.st
 const run = (cmd: typeof expandSelection, v: View) => cmd(v as unknown as EditorView);
 
 describe("expand selection", () => {
-  it("goes quote, quote with marks, sentence, paragraph, document", () => {
+  it("goes word, quote, quote with marks, sentence, paragraph, document", () => {
     const v = viewOf('Intro.\n\nHe said "hel|lo there" and left. Then more.\nSame para.\n\nNext.');
     const steps: string[] = [];
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 6; i++) {
       run(expandSelection, v);
       steps.push(selected(v));
     }
     expect(steps).toEqual([
+      "hello",
       "hello there",
       '"hello there"',
       'He said "hello there" and left.',
@@ -40,14 +41,15 @@ describe("expand selection", () => {
     ]);
   });
 
-  it("goes sentence, quote, quote with marks, sentence, paragraph when the quote holds several sentences", () => {
+  it("goes word, sentence, quote, quote with marks, sentence, paragraph when the quote holds several sentences", () => {
     const v = viewOf('Intro.\n\nHe said "Hello there. How are yo|u doing today?" and left. Then more.\n\nNext.');
     const steps: string[] = [];
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 6; i++) {
       run(expandSelection, v);
       steps.push(selected(v));
     }
     expect(steps).toEqual([
+      "you",
       "How are you doing today?",
       "Hello there. How are you doing today?",
       '"Hello there. How are you doing today?"',
@@ -58,6 +60,7 @@ describe("expand selection", () => {
 
   it("selects the first sentence of a German quote", () => {
     const v = viewOf("„Ko|mm her. Sofort!“ rief sie.");
+    run(expandSelection, v); // the word
     run(expandSelection, v);
     expect(selected(v)).toBe("Komm her.");
     run(expandSelection, v);
@@ -66,12 +69,14 @@ describe("expand selection", () => {
 
   it("starts at the sentence outside quotes", () => {
     const v = viewOf("First one. Sec|ond one! Third.");
+    run(expandSelection, v); // the word
     run(expandSelection, v);
     expect(selected(v)).toBe("Second one!");
   });
 
   it("handles German quotes", () => {
     const v = viewOf("Er sagte „gu|ten Tag“ laut.");
+    run(expandSelection, v); // the word
     run(expandSelection, v);
     expect(selected(v)).toBe("guten Tag");
     run(expandSelection, v);
@@ -80,18 +85,22 @@ describe("expand selection", () => {
 
   it("leaves list markers out of the sentence", () => {
     const v = viewOf("- [ ] buy mi|lk");
+    run(expandSelection, v); // the word
     run(expandSelection, v);
     expect(selected(v)).toBe("buy milk");
   });
 
   it("shrinks back step by step, and forgets the trail after a move", () => {
-    const v = viewOf('A "b|c" d.');
+    const v = viewOf('A "b|c." d.');
     run(expandSelection, v);
     run(expandSelection, v);
     run(expandSelection, v);
-    expect(selected(v)).toBe('A "bc" d.');
+    run(expandSelection, v);
+    expect(selected(v)).toBe('A "bc." d.');
     run(shrinkSelection, v);
-    expect(selected(v)).toBe('"bc"');
+    expect(selected(v)).toBe('"bc."');
+    run(shrinkSelection, v);
+    expect(selected(v)).toBe("bc.");
     run(shrinkSelection, v);
     expect(selected(v)).toBe("bc");
     run(shrinkSelection, v);
@@ -103,10 +112,29 @@ describe("expand selection", () => {
   });
 });
 
+describe("the word", () => {
+  const word = (marked: string) => {
+    const v = viewOf(marked);
+    run(expandSelection, v);
+    return selected(v);
+  };
+  it("comes first, from inside it or either end", () => {
+    for (const marked of ["Die Au|gen auf", "Die |Augen auf", "Die Augen| auf"]) expect(word(marked)).toBe("Augen");
+    expect(word("schwit|ziger Rücken.")).toBe("schwitziger");
+    expect(word("Über| uns")).toBe("Über");
+  });
+  it("goes over hyphens and apostrophes, not quote marks", () => {
+    expect(word("Eine E-Ma|il, bitte")).toBe("E-Mail");
+    expect(word("So ge|ht's.")).toBe("geht's");
+    expect(word("Er sagte 'ja|'.")).toBe("ja");
+  });
+});
+
 describe("the section between commas", () => {
-  /** What each press selects. */
+  /** What each press selects, after the first one selected the word. */
   const steps = (marked: string, presses: number) => {
     const v = viewOf(marked);
+    run(expandSelection, v);
     return Array.from({ length: presses }, () => (run(expandSelection, v), selected(v)));
   };
   const dark = "Es ist längst wieder dunkel, als Pavel die Augen aufreißt und nach oben fährt.";
@@ -120,8 +148,13 @@ describe("the section between commas", () => {
     expect(steps(dark.replace("Pavel", "Pa|vel"), 2)).toEqual(["als Pavel die Augen aufreißt und nach oben fährt", dark]);
   });
   it("is found from right behind its comma or full stop, too", () => {
-    expect(steps("Eins, zwei,| drei.", 1)).toEqual(["zwei"]);
-    expect(steps("Eins, zwei, drei.|", 2)).toEqual(["drei", "Eins, zwei, drei."]);
+    const first = (marked: string) => {
+      const v = viewOf(marked);
+      run(expandSelection, v);
+      return selected(v);
+    };
+    expect(first("Eins, na zwei,| drei.")).toBe("na zwei");
+    expect(first("Eins, zwei, na drei.|")).toBe("na drei");
   });
   it("works the same inside quotes", () => {
     expect(steps('Er rief: "Komm he|r, es ist spät. Los!" und ging, ohne Licht.', 6)).toEqual([
@@ -132,7 +165,7 @@ describe("the section between commas", () => {
       'Er rief: "Komm her, es ist spät. Los!" und ging',
       'Er rief: "Komm her, es ist spät. Los!" und ging, ohne Licht.',
     ]);
-    expect(steps("„Na, du|?“, fragte sie.", 5)).toEqual(["du", "Na, du?", "„Na, du?“", "„Na, du?“, fragte sie.", "„Na, du?“, fragte sie."]);
+    expect(steps("„Na, du|?“, fragte sie.", 3)).toEqual(["Na, du?", "„Na, du?“", "„Na, du?“, fragte sie."]);
   });
   it("isn't split by a comma inside a quotation, or in a number", () => {
     expect(steps('Sie sa|gte "ja, gut" und ging.', 1)).toEqual(['Sie sagte "ja, gut" und ging.']);

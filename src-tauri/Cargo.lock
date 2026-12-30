@@ -290,6 +290,7 @@ dependencies = [
 name = "brain"
 version = "12.0.0"
 dependencies = [
+ "gtk",
  "notify",
  "notify-debouncer-full",
  "serde",

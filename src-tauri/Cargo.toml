@@ -30,3 +30,6 @@ trash = "5.2.6"
 notify = "8.2.0"
 notify-debouncer-full = "0.7.0"
 
+[target.'cfg(target_os = "linux")'.dependencies]
+# The version Tauri itself uses.
+gtk = "0.18"

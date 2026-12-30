@@ -5,12 +5,13 @@ import { type Command, type KeyBinding } from "@codemirror/view";
  * Ctrl-Alt-Up grows the selection one step, Ctrl-Alt-Down takes
  * it back. The steps, each strictly larger than the selection it starts from:
  *
- *   1. the section between commas, when the sentence has any
- *   2. the sentence inside the quote, when the quote holds more than one
- *   3. the text inside the nearest quotes around it, then with the quotes
- *   4. the section and sentence the quote is in
- *   5. the paragraph
- *   6. the whole document
+ *   1. the word
+ *   2. the section between commas, when the sentence has any
+ *   3. the sentence inside the quote, when the quote holds more than one
+ *   4. the text inside the nearest quotes around it, then with the quotes
+ *   5. the section and sentence the quote is in
+ *   6. the paragraph
+ *   7. the whole document
  *
  * Each press takes the smallest of these that grows the selection. A sentence never
  * ends inside a quote it doesn't belong to: `He said "Hi. Bye." and left.`
@@ -120,6 +121,19 @@ function sectionsOf(state: EditorState, sentence: Span, quotes: [number, number]
   return out.length > 1 ? out : [];
 }
 
+/** Hyphens and apostrophes inside a word are part of it: "E-Mail", "geht's". */
+const WORD = /[\p{L}\p{N}_]+(?:['’-][\p{L}\p{N}_]+)*/gu;
+
+/** The word the caret is in or right next to. */
+function wordAt(state: EditorState, pos: number): Span | null {
+  const line = state.doc.lineAt(pos);
+  for (const m of line.text.matchAll(WORD)) {
+    const from = line.from + m.index;
+    if (from <= pos && pos <= from + m[0].length) return { from, to: from + m[0].length };
+  }
+  return null;
+}
+
 /** The run of non-blank lines around `pos`, or null on a blank line. */
 function paragraphAt(state: EditorState, pos: number): Span | null {
   const doc = state.doc;
@@ -146,6 +160,8 @@ function smallest(spans: Span[], range: SelectionRange): Span | null {
 
 /** One step larger than `range`, or null when it already covers everything. */
 export function expandRange(state: EditorState, range: SelectionRange): Span | null {
+  const word = range.empty ? wordAt(state, range.head) : null;
+  if (word) return word;
   const para = paragraphAt(state, range.from);
   if (para && para.to >= range.to) {
     const text = state.doc.sliceString(para.from, para.to);

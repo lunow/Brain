@@ -5,6 +5,7 @@ import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { GFM } from "@lezer/markdown";
 import { livePreviewField } from "./extensions/livePreview";
+import { caret } from "./extensions/caret";
 import { fenceKeyBindings, fences } from "./extensions/fences";
 import { formatting, formattingKeyBindings } from "./extensions/formatting";
 import { homeKeyBindings, leaveMarksBeforeEnter, skipHiddenMarks } from "./extensions/hiddenMarks";
@@ -126,6 +127,7 @@ export function MarkdownEditor({
         mdLinkClickHandler(() => filePath),
         pasteLinkHandler,
         editorTheme,
+        caret,
         reviewSuggestionsExtension((id, action) => onResolveSuggestionRef.current?.(id, action)),
         EditorView.updateListener.of((update) => {
           if (update.docChanged) session?.push();

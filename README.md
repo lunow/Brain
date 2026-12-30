@@ -63,7 +63,7 @@ its own, saved as `lang: de` in its frontmatter.
 | `⌘K` | Open command palette |
 | `⌘B` / `⌘I` | Bold / italic, for the selection or what you type next |
 | `⌥↑` / `⌥↓` | Move the paragraph or list item up / down |
-| `⌃⌥↑` / `⌃⌥↓` | Select more / less: between commas, sentence, paragraph, document |
+| `⌃⌥↑` / `⌃⌥↓` | Select more / less: word, between commas, sentence, paragraph, document |
 | `⌃⇧↓` | Open the link the cursor is in |
 | `⌘N` | New file |
 | `⌥⌘N` | New folder |

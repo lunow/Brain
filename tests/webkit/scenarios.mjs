@@ -106,17 +106,36 @@ scenario("Shift+Right and Shift+Left cross the gap in one step", async (e) => {
   eq(await e.doc(), "ab|\n\ncd");
 });
 
-scenario("Ctrl+Alt+Up selects between commas, then the sentence, then the paragraph", async (e) => {
+scenario("Ctrl+Alt+Up selects the word, between commas, then the sentence, then the paragraph", async (e) => {
   const first = '"Alles in Ordnung?" fragt Taya';
   const sentence = `${first}, und reibt müde über seinen Rücken.`;
   const selected = () => e.evaluate("(() => { const s = view().state, m = s.selection.main; return s.sliceDoc(m.from, m.to); })()");
   await e.open(`# ent\n\n\n\n${sentence} Dann nichts.`.replace("Taya", "Ta|ya"));
-  for (const expected of [first, sentence, `${sentence} Dann nichts.`]) {
+  for (const expected of ["Taya", first, sentence, `${sentence} Dann nichts.`]) {
     await e.press("Ctrl+Alt+ArrowUp");
     eq(await selected(), expected);
   }
   await e.press("Ctrl+Alt+ArrowDown");
   eq(await selected(), sentence);
+});
+
+scenario("there's one cursor, as tall next to a quote as anywhere on the line", async (e) => {
+  const carets = () => e.evaluate(`[...document.querySelectorAll(".cm-caret")].map((c) => { const r = c.getBoundingClientRect();
+    return { x: Math.round(r.left), y: Math.round(r.top), height: r.height }; })`);
+  await e.open("One.\n\n|\n\nTwo.");
+  const [first, ...more] = await carets();
+  eq(more, []);
+  for (const char of 'W "b" `c`') {
+    await e.press(char);
+    const [now, ...others] = await carets();
+    eq(others, []);
+    eq([now.y, now.height], [first.y, first.height]);
+  }
+  for (let i = 0; i < 9; i++) await e.press("Backspace");
+  eq(await carets(), [first]);
+  // Hidden while text is selected, as the browser's is.
+  await e.press("Ctrl+a");
+  eq(await carets(), []);
 });
 
 // --- links --------------------------------------------------------------------

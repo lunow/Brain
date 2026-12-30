@@ -14,16 +14,7 @@ export const editorTheme = EditorView.theme({
   ".cm-content": {
     padding: "0",
     lineHeight: "var(--leading-body)",
-    caretColor: "var(--text-primary)",
     maxWidth: "100%",
-  },
-  ".cm-cursor": {
-    borderLeftWidth: "2px",
-  },
-  "@media (prefers-reduced-motion: reduce)": {
-    ".cm-cursor": {
-      animation: "none !important",
-    },
   },
   ".cm-line": {
     padding: "0",
