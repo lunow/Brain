@@ -17,3 +17,17 @@ describe("panel visibility in fullscreen", () => {
     expect(useUiStore.getState().treeVisible).toBe(!treeVisible);
   });
 });
+
+describe("text size", () => {
+  it("is kept apart for text and tables, and within bounds", () => {
+    const { incrementFontScale, decrementFontScale, resetFontScale } = useUiStore.getState();
+    for (let i = 0; i < 20; i++) incrementFontScale("table");
+    decrementFontScale("text");
+    expect(useUiStore.getState().fontScales).toEqual({ text: 0.9, table: 1.6 });
+    resetFontScale("table");
+    expect(useUiStore.getState().fontScales).toEqual({ text: 0.9, table: 1 });
+    for (let i = 0; i < 20; i++) decrementFontScale("text");
+    expect(useUiStore.getState().fontScales.text).toBe(0.8);
+    resetFontScale("text");
+  });
+});

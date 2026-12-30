@@ -140,7 +140,7 @@ release is referred to as "Version N".
 - `⌘+`, `⌘-` and `⌘0` resize only the document. The columns and toolbar
   around it keep their size.
 - They now work in CSV tables too, and scale rows and columns with the
-  text.
+  text. Tables and text files each keep their own size.
 - The width shortcuts `⇧⌘1` to `⇧⌘4` work on every keyboard layout. A4 is
   now called Page.
 

@@ -316,3 +316,27 @@ for (const width of ["normal", "a4"]) {
     eq(await first(), before);
   });
 }
+
+scenario("zooming a table leaves the text's size alone, and the other way round", async (e) => {
+  await e.open("Text|", { files: { "/t.csv": "name,city\nAda,London\n" } });
+  const textSize = () => e.evaluate(`getComputedStyle(document.querySelector(".cm-content")).fontSize`);
+  const cellSize = () => e.evaluate(`(() => { const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let n; (n = walk.nextNode()); ) if (n.textContent === "London") return getComputedStyle(n.parentElement).fontSize;
+    return null; })()`);
+  const show = async (file) => { await e.evaluate(`openFile("${file}")`); await e.sleep(400); };
+  const text = await textSize();
+  await show("/t.csv");
+  const cell = await cellSize();
+  assert.ok(cell, "the table didn't show");
+  for (let i = 0; i < 3; i++) await e.press("Ctrl+=");
+  await e.sleep(100);
+  const bigCell = await cellSize();
+  assert.ok(parseFloat(bigCell) > parseFloat(cell), `${cell} stayed ${bigCell}`);
+  await show("/a.md");
+  eq(await textSize(), text);
+  await e.press("Ctrl+-");
+  await e.sleep(100);
+  assert.ok(parseFloat(await textSize()) < parseFloat(text));
+  await show("/t.csv");
+  eq(await cellSize(), bigCell);
+});

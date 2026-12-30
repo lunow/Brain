@@ -74,7 +74,7 @@ its own, saved as `lang: de` in its frontmatter.
 | `⌘⇧D` | Toggle the file list column |
 | `⌘J` | Toggle the right sidebar (Ideate and Review, the modes that have one) |
 | `⌘⇧F` | Toggle fullscreen |
-| `⌘+` / `⌘-` / `⌘0` | Increase / decrease / reset app font scale |
+| `⌘+` / `⌘-` / `⌘0` | Increase / decrease / reset the text size, separately for text files and CSV tables |
 
 ## Development
 

@@ -2,6 +2,7 @@ import { page } from "./backend";
 import { createRoot } from "react-dom/client";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { FileEditor } from "@/components/editor/FileEditor";
+import { useApplyFontScale } from "@/hooks/useApplyFontScale";
 import { useGlobalShortcuts } from "@/hooks/useGlobalShortcuts";
 import { writeFileLanguage } from "@/lib/language";
 import { queryClient } from "@/lib/queryClient";
@@ -15,6 +16,7 @@ import "@/styles/typography.css";
 /** The app's editor pane and shortcuts, without the columns around it. */
 function Editor() {
   useGlobalShortcuts();
+  useApplyFontScale();
   return <FileEditor />;
 }
 

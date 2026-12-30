@@ -19,6 +19,8 @@ const FONT_SCALE_MIN = 0.8;
 const FONT_SCALE_MAX = 1.6;
 const FONT_SCALE_STEP = 0.1;
 
+export type DocumentKind = "text" | "table";
+
 export const TREE_WIDTH_MIN = 180;
 export const TREE_WIDTH_MAX = 480;
 export const FILE_LIST_WIDTH_MIN = 180;
@@ -141,13 +143,14 @@ interface UiState {
   openSettings: () => void;
   closeSettings: () => void;
 
-  /** Text size of the open document, markdown or CSV (Cmd+Plus/Minus/0),
-   *  distinct from WKWebView's own pinch/Cmd zoom. Drives --editor-font-scale
-   *  and the CSV table's geometry; the UI around the document stays put. */
-  fontScale: number;
-  incrementFontScale: () => void;
-  decrementFontScale: () => void;
-  resetFontScale: () => void;
+  /** Text size of the open document (Cmd+Plus/Minus/0), one for each kind:
+   *  a size that suits a table is rarely right for text. Distinct from
+   *  WKWebView's own pinch/Cmd zoom. "text" drives --editor-font-scale,
+   *  "table" the CSV table's geometry; the UI around the document stays put. */
+  fontScales: Record<DocumentKind, number>;
+  incrementFontScale: (kind: DocumentKind) => void;
+  decrementFontScale: (kind: DocumentKind) => void;
+  resetFontScale: (kind: DocumentKind) => void;
 
   /** Cmd+K jump-to-anything palette (folders, files, and commands). */
   commandPaletteOpen: boolean;
@@ -216,12 +219,10 @@ export const useUiStore = create<UiState>((set, get) => ({
   openSettings: () => set({ settingsOpen: true }),
   closeSettings: () => set({ settingsOpen: false }),
 
-  fontScale: 1,
-  incrementFontScale: () =>
-    set((state) => ({ fontScale: Math.min(FONT_SCALE_MAX, roundScale(state.fontScale + FONT_SCALE_STEP)) })),
-  decrementFontScale: () =>
-    set((state) => ({ fontScale: Math.max(FONT_SCALE_MIN, roundScale(state.fontScale - FONT_SCALE_STEP)) })),
-  resetFontScale: () => set({ fontScale: 1 }),
+  fontScales: { text: 1, table: 1 },
+  incrementFontScale: (kind) => set((state) => scaled(state, kind, state.fontScales[kind] + FONT_SCALE_STEP)),
+  decrementFontScale: (kind) => set((state) => scaled(state, kind, state.fontScales[kind] - FONT_SCALE_STEP)),
+  resetFontScale: (kind) => set((state) => scaled(state, kind, 1)),
 
   commandPaletteOpen: false,
   openCommandPalette: () => set({ commandPaletteOpen: true }),
@@ -283,6 +284,10 @@ export const useUiStore = create<UiState>((set, get) => ({
   toggleFullscreen: () => set((state) => ({ fullscreenActive: !state.fullscreenActive })),
   exitFullscreen: () => set({ fullscreenActive: false }),
 }));
+
+function scaled({ fontScales }: UiState, kind: DocumentKind, scale: number): Pick<UiState, "fontScales"> {
+  return { fontScales: { ...fontScales, [kind]: Math.min(FONT_SCALE_MAX, Math.max(FONT_SCALE_MIN, roundScale(scale))) } };
+}
 
 function roundScale(n: number): number {
   return Math.round(n * 100) / 100;

@@ -142,7 +142,7 @@ export function CsvTable({ path, model, version, onChange }: CsvTableProps) {
   const toggleWrap = useCsvPrefs((s) => s.toggleWrap);
 
   // Cmd +/- text size. The whole table grows with it, columns included.
-  const scale = useUiStore((s) => s.fontScale);
+  const scale = useUiStore((s) => s.fontScales.table);
   const headerHeight = Math.round(HEADER_HEIGHT * scale);
   const rowHeight = ROW_HEIGHT * scale;
 

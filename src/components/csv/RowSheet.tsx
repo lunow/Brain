@@ -215,7 +215,7 @@ interface AutoTextareaProps {
 function AutoTextarea({ id, ref, value, onChange, onFocus, onBlur, onKeyDown }: AutoTextareaProps) {
   const own = useRef<HTMLTextAreaElement | null>(null);
   const pointerFocus = useRef(false);
-  const scale = useUiStore((s) => s.fontScale);
+  const scale = useUiStore((s) => s.fontScales.table);
   useLayoutEffect(() => {
     const el = own.current;
     if (!el) return;

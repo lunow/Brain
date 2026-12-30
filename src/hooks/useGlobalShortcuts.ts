@@ -4,7 +4,7 @@ import { useUiStore, hasRightSidebar } from "@/stores/ui";
 import { useAppearanceStore } from "@/stores/appearance";
 import { useFileOperations } from "./useFileOperations";
 import { queryClient } from "@/lib/queryClient";
-import { listMarkdownFiles } from "@/lib/tauri-commands";
+import { isCsvPath, listMarkdownFiles } from "@/lib/tauri-commands";
 import { byName } from "@/lib/byName";
 
 /** Opens the file above (-1) or below (1) the open one in its folder, in the
@@ -59,6 +59,9 @@ export function useGlobalShortcuts() {
   const decrementFontScale = useUiStore((s) => s.decrementFontScale);
   const resetFontScale = useUiStore((s) => s.resetFontScale);
   const toggleCommandPalette = useUiStore((s) => s.toggleCommandPalette);
+  // What the zoom keys are for, as FileEditor decides it: Explore shows no table.
+  const csvSelected = useWorkspaceStore((s) => !!s.selectedFilePath && isCsvPath(s.selectedFilePath));
+  const shownKind = csvSelected && writingMode !== "explore" ? "table" : "text";
   const toggleTreeVisible = useUiStore((s) => s.toggleTreeVisible);
   const toggleFileListVisible = useUiStore((s) => s.toggleFileListVisible);
   const toggleRightSidebarVisible = useUiStore((s) => s.toggleRightSidebarVisible);
@@ -209,13 +212,13 @@ export function useGlobalShortcuts() {
         setWritingMode("review");
       } else if (e.key === "=" || e.key === "+") {
         e.preventDefault();
-        incrementFontScale();
+        incrementFontScale(shownKind);
       } else if (e.key === "-") {
         e.preventDefault();
-        decrementFontScale();
+        decrementFontScale(shownKind);
       } else if (e.key === "0") {
         e.preventDefault();
-        resetFontScale();
+        resetFontScale(shownKind);
       }
     }
     window.addEventListener("keydown", onKeyDown);
@@ -245,6 +248,7 @@ export function useGlobalShortcuts() {
     incrementFontScale,
     decrementFontScale,
     resetFontScale,
+    shownKind,
     toggleCommandPalette,
   ]);
 }
