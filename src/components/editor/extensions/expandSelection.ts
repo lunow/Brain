@@ -5,15 +5,14 @@ import { type Command, type KeyBinding } from "@codemirror/view";
  * Ctrl-Alt-Up grows the selection one step, Ctrl-Alt-Down takes
  * it back. The steps, each strictly larger than the selection it starts from:
  *
- *   1. the sentence inside the quote, when the quote holds more than one
- *   2. the text inside the nearest quotes around it, then with the quotes
- *   3. the sentence
- *   4. the paragraph
- *   5. the whole document
+ *   1. the section between commas, when the sentence has any
+ *   2. the sentence inside the quote, when the quote holds more than one
+ *   3. the text inside the nearest quotes around it, then with the quotes
+ *   4. the section and sentence the quote is in
+ *   5. the paragraph
+ *   6. the whole document
  *
- * Each press takes the smallest of these that grows the selection, so the
- * first press inside a short quote selects its words, inside a long one the
- * sentence the caret is in, and outside quotes the sentence. A sentence never
+ * Each press takes the smallest of these that grows the selection. A sentence never
  * ends inside a quote it doesn't belong to: `He said "Hi. Bye." and left.`
  * is one sentence around the quote, and two inside it. Ctrl rather than Mod on purpose: the same keys on Linux and
  * macOS, as with Ctrl-Alt-Left/Right for switching files.
@@ -22,6 +21,9 @@ import { type Command, type KeyBinding } from "@codemirror/view";
 interface Span {
   from: number;
   to: number;
+  /** A caret up to here counts as in it: after the comma or full stop that
+   *  a section leaves out. */
+  reach?: number;
 }
 
 /** Opening quote → the closing quotes that can end it. German „…“ and the
@@ -97,6 +99,27 @@ function mergeAcrossQuotes(sentences: Span[], quotes: [number, number][], from: 
   return out;
 }
 
+/** The parts of a sentence between its commas, without those or the full stop
+ *  at the end; none for a sentence without commas. A comma inside a quotation
+ *  is the quotation's, and one in a number ("3,5") separates nothing. */
+function sectionsOf(state: EditorState, sentence: Span, quotes: [number, number][]): Span[] {
+  const text = state.doc.sliceString(sentence.from, sentence.to);
+  const inner = quotes.filter(([o, c]) => o >= sentence.from && c < sentence.to);
+  const commas = [...text.matchAll(/,(?=\s|$)/g)]
+    .map((m) => sentence.from + m.index)
+    .filter((at) => !inner.some(([o, c]) => o < at && at < c));
+  const out: Span[] = [];
+  let start = sentence.from;
+  for (const end of [...commas, sentence.to]) {
+    const part = state.doc.sliceString(start, end);
+    const words = part.trim().replace(/[.!?…]+$/, "");
+    const from = start + part.length - part.trimStart().length;
+    if (words) out.push({ from, to: from + words.length, reach: Math.min(end + 1, sentence.to) });
+    start = end + 1;
+  }
+  return out.length > 1 ? out : [];
+}
+
 /** The run of non-blank lines around `pos`, or null on a blank line. */
 function paragraphAt(state: EditorState, pos: number): Span | null {
   const doc = state.doc;
@@ -109,7 +132,8 @@ function paragraphAt(state: EditorState, pos: number): Span | null {
 }
 
 function grows(span: Span, range: SelectionRange): boolean {
-  return span.from <= range.from && span.to >= range.to && span.to - span.from > range.to - range.from;
+  const to = range.empty ? (span.reach ?? span.to) : span.to;
+  return span.from <= range.from && to >= range.to && span.to - span.from > range.to - range.from;
 }
 
 function smallest(spans: Span[], range: SelectionRange): Span | null {
@@ -132,11 +156,13 @@ export function expandRange(state: EditorState, range: SelectionRange): Span | n
       // The sentences inside the quote, when it holds more than one.
       const inside = mergeAcrossQuotes(splitSentences(state.doc.sliceString(o + 1, c), o + 1), pairs, o + 1, c);
       if (inside.length > 1) candidates.push(...inside);
+      for (const s of inside) candidates.push(...sectionsOf(state, s, pairs));
     }
     const line = state.doc.lineAt(range.from);
     if (line.to >= range.to) {
       const sentences = sentencesOfLine(line.text).map((s) => ({ from: line.from + s.from, to: line.from + s.to }));
-      candidates.push(...mergeAcrossQuotes(sentences, pairs, line.from, line.to));
+      const whole = mergeAcrossQuotes(sentences, pairs, line.from, line.to);
+      candidates.push(...whole, ...whole.flatMap((s) => sectionsOf(state, s, pairs)));
     }
     const next = smallest(candidates, range);
     if (next) return next;

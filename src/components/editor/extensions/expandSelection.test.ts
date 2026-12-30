@@ -103,6 +103,43 @@ describe("expand selection", () => {
   });
 });
 
+describe("the section between commas", () => {
+  /** What each press selects. */
+  const steps = (marked: string, presses: number) => {
+    const v = viewOf(marked);
+    return Array.from({ length: presses }, () => (run(expandSelection, v), selected(v)));
+  };
+  const dark = "Es ist längst wieder dunkel, als Pavel die Augen aufreißt und nach oben fährt.";
+
+  it("comes first, then the sentence, then the paragraph", () => {
+    expect(steps(dark.replace("längst", "län|gst") + " Dann nichts.\n\nEnde.", 3)).toEqual([
+      "Es ist längst wieder dunkel",
+      dark,
+      `${dark} Dann nichts.`,
+    ]);
+    expect(steps(dark.replace("Pavel", "Pa|vel"), 2)).toEqual(["als Pavel die Augen aufreißt und nach oben fährt", dark]);
+  });
+  it("is found from right behind its comma or full stop, too", () => {
+    expect(steps("Eins, zwei,| drei.", 1)).toEqual(["zwei"]);
+    expect(steps("Eins, zwei, drei.|", 2)).toEqual(["drei", "Eins, zwei, drei."]);
+  });
+  it("works the same inside quotes", () => {
+    expect(steps('Er rief: "Komm he|r, es ist spät. Los!" und ging, ohne Licht.', 6)).toEqual([
+      "Komm her",
+      "Komm her, es ist spät.",
+      "Komm her, es ist spät. Los!",
+      '"Komm her, es ist spät. Los!"',
+      'Er rief: "Komm her, es ist spät. Los!" und ging',
+      'Er rief: "Komm her, es ist spät. Los!" und ging, ohne Licht.',
+    ]);
+    expect(steps("„Na, du|?“, fragte sie.", 5)).toEqual(["du", "Na, du?", "„Na, du?“", "„Na, du?“, fragte sie.", "„Na, du?“, fragte sie."]);
+  });
+  it("isn't split by a comma inside a quotation, or in a number", () => {
+    expect(steps('Sie sa|gte "ja, gut" und ging.', 1)).toEqual(['Sie sagte "ja, gut" und ging.']);
+    expect(steps("Es kos|tet 3,50 Euro.", 1)).toEqual(["Es kostet 3,50 Euro."]);
+  });
+});
+
 describe("quotePairs", () => {
   it("pairs straight quotes in turn and nests typographic ones", () => {
     expect(quotePairs('"a" "b"')).toEqual([[0, 2], [4, 6]]);

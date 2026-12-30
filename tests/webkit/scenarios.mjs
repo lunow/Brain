@@ -106,6 +106,19 @@ scenario("Shift+Right and Shift+Left cross the gap in one step", async (e) => {
   eq(await e.doc(), "ab|\n\ncd");
 });
 
+scenario("Ctrl+Alt+Up selects between commas, then the sentence, then the paragraph", async (e) => {
+  const first = '"Alles in Ordnung?" fragt Taya';
+  const sentence = `${first}, und reibt müde über seinen Rücken.`;
+  const selected = () => e.evaluate("(() => { const s = view().state, m = s.selection.main; return s.sliceDoc(m.from, m.to); })()");
+  await e.open(`# ent\n\n\n\n${sentence} Dann nichts.`.replace("Taya", "Ta|ya"));
+  for (const expected of [first, sentence, `${sentence} Dann nichts.`]) {
+    await e.press("Ctrl+Alt+ArrowUp");
+    eq(await selected(), expected);
+  }
+  await e.press("Ctrl+Alt+ArrowDown");
+  eq(await selected(), sentence);
+});
+
 // --- links --------------------------------------------------------------------
 
 scenario("a link shows its markdown while the caret is inside", async (e) => {

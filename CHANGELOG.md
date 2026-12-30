@@ -17,6 +17,8 @@ release is referred to as "Version N".
 - A new folder goes straight into renaming, as a new file does.
 - `⌘K` searches every workspace while the Workspaces column is shown, and
   only the open workspace's files while it's hidden.
+- `⌃⌥↑` selects the part of the sentence between commas first, then the whole
+  sentence, then the paragraph. It does the same inside quotes.
 - `⌃⌥↑` inside a quote of several sentences selects the sentence first, then
   the whole quote, then the sentence around it, then the paragraph.
 
